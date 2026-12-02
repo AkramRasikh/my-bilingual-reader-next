@@ -242,7 +242,7 @@ describe('word replay with custom sentence snippets', () => {
     ).toEqual({ kind: 'range', start: 10, end: 12.5, snippetId: 'clip-own' });
 
     const h = handlers();
-    const loopWordSnippet = jest.fn();
+    const loopForReviewItem = jest.fn();
     playFirstReviewItem({
       ...h,
       snippets: [],
@@ -250,11 +250,11 @@ describe('word replay with custom sentence snippets', () => {
       sentences: [],
       contentSnippets: [regular],
       sentenceSnippets: [clipElsewhere, clipOwnSentence],
-      loopWordSnippet,
+      loopForReviewItem,
       isVideoPlaying: false,
       masterPlay: null,
     });
-    expect(loopWordSnippet).toHaveBeenCalledWith(
+    expect(loopForReviewItem).toHaveBeenCalledWith(
       word.id,
       expect.objectContaining({ start: 10, end: 12.5, snippetId: 'clip-own' }),
     );
@@ -273,3 +273,67 @@ describe('word replay with custom sentence snippets', () => {
   });
 });
 
+
+describe('custom snippets under review', () => {
+  const customSnippet = {
+    id: 'custom-1',
+    time: 11,
+    start: 10,
+    end: 12,
+    origin: 'sentence',
+    sentenceId: 'sentence-2',
+    reviewData: { due },
+  } as unknown as Snippet;
+
+  it('grades a custom snippet after 3 s snippets and before words', () => {
+    const dueWord = { ...word, reviewData: { due } } as unknown as WordTypes;
+    expect(
+      closedPanelGradeTarget({
+        snippets: [snippet],
+        customSnippets: [customSnippet],
+        words: [dueWord],
+        sentences: [],
+        now,
+      })?.kind,
+    ).toBe('snippet');
+    const target = closedPanelGradeTarget({
+      snippets: [],
+      customSnippets: [customSnippet],
+      words: [dueWord],
+      sentences: [],
+      now,
+    });
+    expect(target).toEqual({ kind: 'customSnippet', item: customSnippet });
+  });
+
+  it('B loops the custom snippet, and pauses it when it is already playing', () => {
+    const h = handlers();
+    const loopForReviewItem = jest.fn();
+    const args = {
+      ...h,
+      snippets: [],
+      customSnippets: [customSnippet],
+      words: [word],
+      sentences: [],
+      contentSnippets: [],
+      loopForReviewItem,
+      masterPlay: null,
+    };
+
+    playFirstReviewItem({ ...args, isVideoPlaying: false });
+    expect(loopForReviewItem).toHaveBeenCalledWith('custom-1', {
+      start: 10,
+      end: 12,
+      snippetId: 'custom-1',
+    });
+
+    playFirstReviewItem({
+      ...args,
+      isVideoPlaying: true,
+      loopingClipId: 'custom-1',
+    });
+    expect(h.handlePause).toHaveBeenCalledTimes(1);
+    expect(loopForReviewItem).toHaveBeenCalledTimes(1);
+    expect(h.playFromThisContext).not.toHaveBeenCalled();
+  });
+});

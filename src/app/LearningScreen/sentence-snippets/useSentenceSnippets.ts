@@ -33,10 +33,11 @@ import { sentenceSnippetGamepadBridge } from './sentence-snippet-gamepad-bridge'
 export type RangeLoopState = ClipRange & {
   clipId: string;
   /**
-   * Set when B on a review word started this loop: it just replays the
-   * word's custom snippet and does not focus the clip for editing.
+   * Set when B on a review item (a word, or the custom snippet itself)
+   * started this loop: it just replays the snippet and does not focus the
+   * clip for editing. Ends when that item stops being the review item.
    */
-  wordId?: string;
+  reviewItemId?: string;
 };
 
 export type SentenceSnippetClip = ClipRange & {
@@ -66,10 +67,14 @@ export type SentenceSnippetFocusMove = 'left' | 'right' | 'shrink' | 'grow';
 export type SentenceSnippetsApi = {
   /** YouTube content only. */
   enabled: boolean;
-  /** A YouTube sentence is the current review item. */
+  /**
+   * Clips can be made and browsed now: in review mode on a review sentence,
+   * outside review mode on the playing sentence.
+   */
   canCreate: boolean;
-  reviewSentenceId: string | null;
-  /** Clips of the review sentence, newest first. */
+  /** The sentence clips are made in and listed for (see canCreate). */
+  targetSentenceId: string | null;
+  /** Clips of the target sentence, newest first. */
   clips: SentenceSnippetClip[];
   focused: FocusedSentenceSnippet | null;
   hold: SentenceSnippetHold | null;
@@ -84,8 +89,9 @@ export type SentenceSnippetsApi = {
   endLoop: () => void;
   loopClip: (clipId: string) => void;
   playRangeOnce: (start: number, end: number) => void;
-  loopWordSnippet: (
-    wordId: string,
+  /** Loop a snippet for a review item without focusing it for editing. */
+  loopForReviewItem: (
+    reviewItemId: string,
     clip: ClipRange & { snippetId: string },
   ) => void;
 };
@@ -124,8 +130,15 @@ type UseSentenceSnippetsArgs = {
   contentOrigin?: string;
   isInReviewMode: boolean;
   reviewSentenceId: string | null;
-  /** The review item when it is a word (ends a word-started loop on change). */
-  reviewWordId?: string | null;
+  /** The current review item (ends a review-item loop when it changes). */
+  reviewItemId?: string | null;
+  /** The sentence playing now; clips target it outside review mode. */
+  playingSentenceId?: string | null;
+  /**
+   * New SRS card for a clip saved outside review mode, which makes it a
+   * review item.
+   */
+  getNewReviewData?: () => Snippet['reviewData'];
   contentSnippets: Snippet[];
   sentenceMap: Record<string, SentenceMapItemTypes>;
   secondsState: string[];
@@ -152,7 +165,9 @@ export const useSentenceSnippets = ({
   contentOrigin,
   isInReviewMode,
   reviewSentenceId,
-  reviewWordId = null,
+  reviewItemId = null,
+  playingSentenceId = null,
+  getNewReviewData,
   contentSnippets,
   sentenceMap,
   secondsState,
@@ -169,7 +184,6 @@ export const useSentenceSnippets = ({
   notify,
 }: UseSentenceSnippetsArgs): SentenceSnippetsApi => {
   const enabled = contentOrigin !== 'netflix';
-  const canCreate = enabled && isInReviewMode && Boolean(reviewSentenceId);
 
   const [drafts, setDrafts] = useState<SentenceSnippetDrafts>({});
   const draftsRef = useRef<SentenceSnippetDrafts>({});
@@ -248,20 +262,29 @@ export const useSentenceSnippets = ({
     ];
   }, [enabled, drafts, contentSnippets, pendingTimes]);
 
-  const clips = useMemo(
-    () =>
-      reviewSentenceId
-        ? allClips
-            .filter((clip) => clip.sentenceId === reviewSentenceId)
-            .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
-        : [],
-    [allClips, reviewSentenceId],
-  );
-
   const focusedClip =
-    rangeLoopState && !rangeLoopState.wordId
+    rangeLoopState && !rangeLoopState.reviewItemId
       ? allClips.find((clip) => clip.id === rangeLoopState.clipId) ?? null
     : null;
+
+  // Outside review mode a focused clip or a running hold keeps its sentence,
+  // even when playback crosses into the next one.
+  const targetSentenceId = !enabled
+    ? null
+    : isInReviewMode
+      ? reviewSentenceId
+      : (focusedClip?.sentenceId ?? hold?.sentenceId ?? playingSentenceId);
+  const canCreate = Boolean(targetSentenceId);
+
+  const clips = useMemo(
+    () =>
+      targetSentenceId
+        ? allClips
+            .filter((clip) => clip.sentenceId === targetSentenceId)
+            .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
+        : [],
+    [allClips, targetSentenceId],
+  );
 
   const focusedClipText = useMemo(
     () =>
@@ -347,16 +370,15 @@ export const useSentenceSnippets = ({
   useEffect(() => {
     if (!rangeLoopState) return;
     // A word-started loop lasts while that word is the review item.
-    if (rangeLoopState.wordId) {
-      if (!isInReviewMode || rangeLoopState.wordId !== reviewWordId) {
+    if (rangeLoopState.reviewItemId) {
+      if (!isInReviewMode || rangeLoopState.reviewItemId !== reviewItemId) {
         stopLoop();
       }
       return;
     }
     if (
       !focusedClip ||
-      !isInReviewMode ||
-      focusedClip.sentenceId !== reviewSentenceId
+      (isInReviewMode && focusedClip.sentenceId !== reviewSentenceId)
     ) {
       stopLoop();
     }
@@ -365,7 +387,7 @@ export const useSentenceSnippets = ({
     focusedClip,
     isInReviewMode,
     reviewSentenceId,
-    reviewWordId,
+    reviewItemId,
     stopLoop,
   ]);
 
@@ -373,19 +395,19 @@ export const useSentenceSnippets = ({
   // the word card (B pauses / replays, L2+R2 removes the word).
   useEffect(() => {
     sentenceSnippetGamepadBridge.setClipLoopActive(
-      Boolean(rangeLoopState && !rangeLoopState.wordId),
+      Boolean(rangeLoopState && !rangeLoopState.reviewItemId),
     );
   }, [rangeLoopState]);
 
   const holdStart = () => {
-    if (!canCreate || !reviewSentenceId || holdRef.current) return;
+    if (!canCreate || !targetSentenceId || holdRef.current) return;
     const media = ref.current;
     if (!media) return;
     if (rangeLoopState) stopLoop();
     // Nothing may pull playback back while the hold runs.
     setThreeSecondLoopState(null);
     setLoopTranscriptState([]);
-    const next = { pressTime: media.currentTime, sentenceId: reviewSentenceId };
+    const next = { pressTime: media.currentTime, sentenceId: targetSentenceId };
     holdRef.current = next;
     setHold(next);
   };
@@ -516,7 +538,14 @@ export const useSentenceSnippets = ({
     if (!clipText) return;
     const sessionEdit = focusEdits[clip.id] ?? null;
 
-    if (clip.kind === 'saved' && !clip.hasPendingTimes && !hasFocusEdit) {
+    const willAddReviewData =
+      !isInReviewMode && !clip.snippet?.reviewData && Boolean(getNewReviewData);
+    if (
+      clip.kind === 'saved' &&
+      !clip.hasPendingTimes &&
+      !hasFocusEdit &&
+      !willAddReviewData
+    ) {
       notify(SENTENCE_SNIPPET_ALREADY_SAVED_MESSAGE);
       return;
     }
@@ -544,6 +573,12 @@ export const useSentenceSnippets = ({
       notify(SENTENCE_SNIPPET_NO_BASE_LANG_MESSAGE);
       return;
     }
+    // Saving outside review mode makes the clip a review item.
+    const newReviewData =
+      !isInReviewMode && !clip.snippet?.reviewData && getNewReviewData
+        ? getNewReviewData()
+        : undefined;
+    if (newReviewData) record.reviewData = newReviewData;
 
     isSavingRef.current = true;
     try {
@@ -606,11 +641,12 @@ export const useSentenceSnippets = ({
   };
 
   /**
-   * B on a review word whose custom snippet holds it: loop that snippet's
-   * start..end without focusing the clip for editing.
+   * B on a review item (a word inside a custom snippet, or a custom snippet
+   * under review): loop the snippet's start..end without focusing the clip
+   * for editing.
    */
-  const loopWordSnippet = (
-    wordId: string,
+  const loopForReviewItem = (
+    itemId: string,
     clip: ClipRange & { snippetId: string },
   ) => {
     playOnceTokenRef.current += 1;
@@ -620,7 +656,7 @@ export const useSentenceSnippets = ({
       start: clip.start,
       end: clip.end,
       clipId: clip.snippetId,
-      wordId,
+      reviewItemId: itemId,
     });
     seekAndPlay(clip.start);
   };
@@ -648,7 +684,7 @@ export const useSentenceSnippets = ({
   return {
     enabled,
     canCreate,
-    reviewSentenceId: canCreate ? reviewSentenceId : null,
+    targetSentenceId,
     clips: canCreate ? clips : [],
     focused,
     hold,
@@ -663,6 +699,6 @@ export const useSentenceSnippets = ({
     endLoop,
     loopClip,
     playRangeOnce,
-    loopWordSnippet,
+    loopForReviewItem,
   };
 };

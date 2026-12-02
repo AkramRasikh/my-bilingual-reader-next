@@ -8,6 +8,7 @@ import LearningScreenTabTranscriptNestedWordsReview from './TabContent/LearningS
 import SnippetReview from '@/components/custom/SnippetReview';
 import { Snippet } from '../types/content-types';
 import getBiggestOverlap from '@/components/custom/TranscriptItem/get-biggest-overlap';
+import CustomSnippetReviewCard from './sentence-snippets/CustomSnippetReviewCard';
 
 interface HandleReviewSnippetsComprehensiveReviewProps {
   snippetData: Snippet;
@@ -55,6 +56,7 @@ const LearningScreenComprehensiveReview = () => {
     handleSaveSnippet,
     handleSaveWord,
     handleDeleteWordDataProvider,
+    postCustomSnippetsMemoized,
   } = useLearningScreen();
   const { languageSelectedState, wordsState } = useFetchData();
 
@@ -87,7 +89,8 @@ const LearningScreenComprehensiveReview = () => {
   if (
     postWordsMemoized?.length === 0 &&
     postSentencesMemoized?.length === 0 &&
-    postSnippetsMemoized?.length === 0
+    postSnippetsMemoized?.length === 0 &&
+    postCustomSnippetsMemoized.length === 0
   ) {
     return (
       <div>
@@ -142,6 +145,17 @@ const LearningScreenComprehensiveReview = () => {
               />
             );
           })}
+        </div>
+      ) : null}
+      {postCustomSnippetsMemoized.length > 0 ? (
+        <div className='mb-2 flex min-w-0 max-w-full flex-col gap-2'>
+          {postCustomSnippetsMemoized.map((item) => (
+            <CustomSnippetReviewCard
+              key={item.id}
+              snippet={item}
+              isReadyForQuickReview={firstElIdInReview === item.id}
+            />
+          ))}
         </div>
       ) : null}
       {postWordsMemoized?.length > 0 && (

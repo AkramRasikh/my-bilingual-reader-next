@@ -64,6 +64,9 @@ const LearningScreenTabTranscript = () => {
     onlyCustomSnippetWordsState,
     setOnlyCustomSnippetWordsState,
     sentenceSnippetRecords,
+    postCustomSnippetsMemoized,
+    enableCustomSnippetReviewState,
+    setEnableCustomSnippetReviewState,
   } = useLearningScreen();
   const { languageSelectedState, wordsState } = useFetchData();
   const transcriptScrollContainerRef = useRef<HTMLDivElement>(null);
@@ -140,6 +143,9 @@ const LearningScreenTabTranscript = () => {
         setIsInReviewMode={setIsInReviewMode}
         onlyCustomSnippetWordsState={onlyCustomSnippetWordsState}
         setOnlyCustomSnippetWordsState={setOnlyCustomSnippetWordsState}
+        enableCustomSnippetReviewState={enableCustomSnippetReviewState}
+        setEnableCustomSnippetReviewState={setEnableCustomSnippetReviewState}
+        customSnippetsCount={postCustomSnippetsMemoized.length}
         customSnippetWordCounts={{
           inWindow: filterWordsForCustomSnippetReview(
             postWordsMemoized,

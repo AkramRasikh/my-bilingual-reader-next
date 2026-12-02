@@ -27,6 +27,12 @@ const filters = [
     emoji: '✂️',
     countKey: 'snippets',
   },
+  {
+    id: 'closed-panel-custom-snippets-toggle',
+    label: 'Custom snippets in review',
+    emoji: '🎞️',
+    countKey: 'customSnippets',
+  },
 ] as const;
 
 const LearningScreenClosedPanelReviewFilters = () => {
@@ -48,6 +54,10 @@ const LearningScreenClosedPanelReviewFilters = () => {
     onlyCustomSnippetWordsState,
     setOnlyCustomSnippetWordsState,
     sentenceSnippetRecords,
+    postCustomSnippetsMemoized,
+    dueCustomSnippetsCount,
+    enableCustomSnippetReviewState,
+    setEnableCustomSnippetReviewState,
   } = useLearningScreen();
 
   // Words inside a custom snippet: in this review window / due overall.
@@ -69,6 +79,7 @@ const LearningScreenClosedPanelReviewFilters = () => {
     words: postWordsMemoized.length,
     sentences: postSentencesMemoized.length,
     snippets: postSnippetsMemoized.length,
+    customSnippets: postCustomSnippetsMemoized.length,
   };
 
   const now = new Date();
@@ -77,18 +88,21 @@ const LearningScreenClosedPanelReviewFilters = () => {
     words: contentMetaWordMemoized.length,
     sentences: sentencesNeedReview,
     snippets: contentSnippets.filter((item) => isDueCheck(item, now)).length,
+    customSnippets: dueCustomSnippetsCount,
   };
 
   const checked = {
     words: enableWordReviewState,
     sentences: enableTranscriptReviewState,
     snippets: enableSnippetReviewState,
+    customSnippets: enableCustomSnippetReviewState,
   };
 
   const setChecked = {
     words: setEnableWordReviewState,
     sentences: setEnableTranscriptReviewState,
     snippets: setEnableSnippetReviewState,
+    customSnippets: setEnableCustomSnippetReviewState,
   };
 
   return (

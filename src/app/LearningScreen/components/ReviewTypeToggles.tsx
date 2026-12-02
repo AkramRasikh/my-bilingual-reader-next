@@ -22,6 +22,10 @@ interface ReviewTypeTogglesProps {
   setOnlyCustomSnippetWordsState?: (value: boolean) => void;
   /** Words inside a custom snippet: in this review window / due overall. */
   customSnippetWordCounts?: { inWindow: number; due: number };
+  /** Custom snippets (saved with reviewData) as their own review type. */
+  enableCustomSnippetReviewState?: boolean;
+  setEnableCustomSnippetReviewState?: (value: boolean) => void;
+  customSnippetsCount?: number;
 }
 
 const ReviewTypeToggles = ({
@@ -41,6 +45,9 @@ const ReviewTypeToggles = ({
   onlyCustomSnippetWordsState = false,
   setOnlyCustomSnippetWordsState = () => { },
   customSnippetWordCounts,
+  enableCustomSnippetReviewState = false,
+  setEnableCustomSnippetReviewState = () => { },
+  customSnippetsCount = 0,
 }: ReviewTypeTogglesProps) => {
   const handleDecrement = () => {
     if (reviewIntervalState > 30) {
@@ -144,6 +151,24 @@ const ReviewTypeToggles = ({
             className='text-xs font-medium cursor-pointer'
           >
             ✂️ ({displaySnippetsCount})
+          </Label>
+        </div>
+        <div className='flex items-center gap-2'>
+          <Checkbox
+            id='custom-snippets-toggle'
+            data-testid='custom-snippets-toggle'
+            checked={checkboxesDisabled ? false : enableCustomSnippetReviewState}
+            onCheckedChange={(value) =>
+              setEnableCustomSnippetReviewState(value === true)
+            }
+            disabled={checkboxesDisabled}
+          />
+          <Label
+            htmlFor='custom-snippets-toggle'
+            data-testid='custom-snippets-toggle-label'
+            className='text-xs font-medium cursor-pointer'
+          >
+            🎞️ ({checkboxesDisabled ? 0 : customSnippetsCount})
           </Label>
         </div>
         <div className='flex items-center gap-0.5 rounded-md border px-1 py-0.5'>

@@ -32,6 +32,8 @@ type Params = {
   formattedTranscriptState: FormattedTranscriptTypes[];
   onlyWordsInCustomSnippets?: boolean;
   sentenceSnippets?: Snippet[];
+  /** Review items held outside this hook (custom snippets) in the window. */
+  extraReviewItemCount?: number;
 };
 
 export default function useComprehensiveReviewModeData({
@@ -47,6 +49,7 @@ export default function useComprehensiveReviewModeData({
   formattedTranscriptState,
   onlyWordsInCustomSnippets = false,
   sentenceSnippets = [],
+  extraReviewItemCount = 0,
 }: Params) {
   const postWordsUnfilteredMemoized = useMemo(() => {
     if (!enableWordReviewState) {
@@ -134,7 +137,8 @@ export default function useComprehensiveReviewModeData({
     if (
       postSentencesMemoized.length === 0 &&
       postWordsMemoized.length === 0 &&
-      postSnippetsMemoized.length === 0
+      postSnippetsMemoized.length === 0 &&
+      extraReviewItemCount === 0
     ) {
       setFirstTimeState(firstTime);
     } else if (
@@ -148,6 +152,7 @@ export default function useComprehensiveReviewModeData({
     postSentencesMemoized,
     postWordsMemoized,
     postSnippetsMemoized,
+    extraReviewItemCount,
     firstTime,
     firstTimeState,
     setFirstTimeState,

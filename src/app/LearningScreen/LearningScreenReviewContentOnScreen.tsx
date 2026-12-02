@@ -21,6 +21,7 @@ import { PLAYBACK_CAPTION_PLATE_CLASS } from './playbackCaptionSurface';
 import { SentenceBreakdownOverlayBrick } from './SentenceBreakdownOverlayBrick';
 import ReviewSentenceOverlayText from './ReviewSentenceOverlayText';
 import SentenceSnippetClips from './sentence-snippets/SentenceSnippetClips';
+import CustomSnippetReviewText from './sentence-snippets/CustomSnippetReviewText';
 import { findBrokenDownSentenceMeaning, findSavedWordBreakdown, findWordContextSentence, splitSentenceAroundPhrase } from './find-breakdown-pieces-for-phrase';
 import {
   studiedWordContainsAnotherSavedWord,
@@ -205,6 +206,8 @@ const LearningScreenReviewContentOnScreen = ({
     onlyShowEngState,
     showPlaybackCaptionsState,
     playbackCaptionBreakdownId,
+    sentenceSnippets,
+    postCustomSnippetsMemoized,
   } = useLearningScreen();
   const { languageSelectedState, wordsState } = useFetchData();
   const reviewWaitId = useSyncExternalStore(
@@ -528,8 +531,30 @@ const LearningScreenReviewContentOnScreen = ({
   }, [firstWordInReviewDisplay]);
 
   if (!isInReviewMode) {
-    return null;
+    // Outside review mode, show the playing sentence's custom snippets (and a
+    // running L1+R2 hold) on the video when the side panel is closed.
+    const targetSentenceId = sentenceSnippets?.targetSentenceId;
+    if (
+      isRightPanelOpen ||
+      !targetSentenceId ||
+      (sentenceSnippets.clips.length === 0 && !sentenceSnippets.hold)
+    ) {
+      return null;
+    }
+    return (
+      <ReviewOverlayPanel
+        plain
+        liftForCaptions={showPlaybackCaptionsState}
+        captionLiftPercent={captionLiftPercent}
+      >
+        <SentenceSnippetClips sentenceId={targetSentenceId} variant='overlay' />
+      </ReviewOverlayPanel>
+    );
   }
+
+  const firstCustomSnippetInReview = postCustomSnippetsMemoized?.find(
+    (snippet) => snippet.id === firstElIdInReview,
+  );
 
   const snippetBreakingDown = playingReviewedSnippet
     ? snippetBreakdownIsRunning(
@@ -597,6 +622,22 @@ const LearningScreenReviewContentOnScreen = ({
           wordsState={wordsState}
           handleSaveWord={handleSaveWord}
           handleDeleteWordDataProvider={handleDeleteWordDataProvider}
+        />
+      </ReviewOverlayPanel>
+    );
+  }
+
+  if (firstCustomSnippetInReview) {
+    return (
+      <ReviewOverlayPanel
+        liftForCaptions={showPlaybackCaptionsState}
+        busy={reviewWaitId === firstCustomSnippetInReview.id}
+        captionLiftPercent={captionLiftPercent}
+      >
+        <CustomSnippetReviewText
+          snippet={firstCustomSnippetInReview}
+          variant='overlay'
+          showEnglish={!onlyShowEngState}
         />
       </ReviewOverlayPanel>
     );

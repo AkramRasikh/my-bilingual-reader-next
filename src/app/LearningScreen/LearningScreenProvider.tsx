@@ -1,5 +1,7 @@
 'use client';
 import { isNumber } from '@/utils/is-number';
+import { isDueCheck } from '@/utils/is-due-check';
+import { isWithinInterval } from '@/utils/is-within-interval';
 import { v4 as uuidv4 } from 'uuid';
 import { createContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -268,6 +270,16 @@ export interface LearningScreenContextTypes {
   setOnlyCustomSnippetWordsState: (value: boolean) => void;
   /** Words due in the review window before the custom-snippet filter. */
   postWordsUnfilteredCount: number;
+  /** Custom snippets with reviewData in the review window, by time. */
+  postCustomSnippetsMemoized: Snippet[];
+  /** All custom snippets with reviewData due now. */
+  dueCustomSnippetsCount: number;
+  enableCustomSnippetReviewState: boolean;
+  setEnableCustomSnippetReviewState: (value: boolean) => void;
+  handleReviewCustomSnippet: (params: {
+    snippetData: Snippet;
+    isRemoveReview?: boolean;
+  }) => Promise<void>;
 }
 
 export const LearningScreenContext =
@@ -340,6 +352,12 @@ export const LearningScreenProvider = ({
   const [rangeLoopState, setRangeLoopState] = useState<RangeLoopState | null>(
     null,
   );
+  // Custom snippets saved outside review mode carry reviewData and are their
+  // own review type.
+  const [
+    enableCustomSnippetReviewState,
+    setEnableCustomSnippetReviewState,
+  ] = useState(true);
   // "only words in custom snippets": off by default, not persisted.
   const [onlyCustomSnippetWordsState, setOnlyCustomSnippetWordsState] =
     useState(false);
@@ -632,6 +650,29 @@ export const LearningScreenProvider = ({
         prev.filter((id) => id !== snippetData.id),
       );
     }
+  };
+
+  /**
+   * Grade a custom snippet. Removing it from review keeps the clip and only
+   * drops its reviewData (unlike 3 s snippets, which are deleted).
+   */
+  const handleReviewCustomSnippet = async ({
+    snippetData,
+    isRemoveReview,
+  }: {
+    snippetData: Snippet;
+    isRemoveReview?: boolean;
+  }) => {
+    const next = { ...snippetData } as Record<string, unknown>;
+    delete next.vocab;
+    if (isRemoveReview || !snippetData.reviewData) delete next.reviewData;
+    await handleSaveSnippetFetchProvider({
+      snippetData: next as unknown as Snippet,
+      contentIndex,
+      contentId,
+      isUpdate: true,
+    });
+    setSnippetRepsState((prev) => prev + 1);
   };
 
   const handleUpdateSnippet = async ({
@@ -1102,12 +1143,47 @@ export const LearningScreenProvider = ({
     sentenceSnippetRecords,
   ]);
 
+  // Custom snippets with reviewData that are due now, by time.
+  const dueCustomSnippetsMemoized = useMemo(() => {
+    const now = new Date();
+    return sentenceSnippetRecords
+      .filter(
+        (snippet) =>
+          snippet.reviewData &&
+          typeof snippet.start === 'number' &&
+          typeof snippet.end === 'number' &&
+          isDueCheck(snippet, now),
+      )
+      .sort((a, b) => a.time - b.time);
+  }, [sentenceSnippetRecords]);
+
+  const earliestCustomSnippetDueTime =
+    enableCustomSnippetReviewState && dueCustomSnippetsMemoized.length > 0
+      ? dueCustomSnippetsMemoized[0].time
+      : null;
+
+  const postCustomSnippetsMemoized = useMemo(
+    () =>
+      enableCustomSnippetReviewState && firstTimeState !== null
+        ? dueCustomSnippetsMemoized.filter((snippet) =>
+            isWithinInterval(snippet, firstTimeState, reviewIntervalState),
+          )
+        : [],
+    [
+      enableCustomSnippetReviewState,
+      dueCustomSnippetsMemoized,
+      firstTimeState,
+      reviewIntervalState,
+    ],
+  );
+
   const firstTime = useMemo(() => {
     if (!isInReviewMode) {
       return null;
     }
     const timeArrays = [
       earliestSnippetDueTime,
+      earliestCustomSnippetDueTime,
       firstReviewableWordDueTime,
       firstSentenceDueTime,
     ];
@@ -1117,6 +1193,7 @@ export const LearningScreenProvider = ({
   }, [
     isInReviewMode,
     earliestSnippetDueTime,
+    earliestCustomSnippetDueTime,
     firstReviewableWordDueTime,
     firstSentenceDueTime,
   ]);
@@ -1147,10 +1224,12 @@ export const LearningScreenProvider = ({
     formattedTranscriptState: formattedTranscriptMemoized,
     onlyWordsInCustomSnippets: onlyCustomSnippetWordsState,
     sentenceSnippets: sentenceSnippetRecords,
+    extraReviewItemCount: postCustomSnippetsMemoized.length,
   });
 
   const firstElIdInReview = [
     ...postSnippetsMemoized,
+    ...postCustomSnippetsMemoized,
     ...postWordsMemoized,
     ...postSentencesMemoized,
   ]?.[0]?.id;
@@ -1161,12 +1240,7 @@ export const LearningScreenProvider = ({
     postSentencesMemoized.some((sentence) => sentence.id === firstElIdInReview)
       ? firstElIdInReview
       : null;
-  const reviewWordId =
-    isInReviewMode &&
-    firstElIdInReview &&
-    postWordsMemoized.some((word) => word.id === firstElIdInReview)
-      ? firstElIdInReview
-      : null;
+  const reviewItemId = isInReviewMode ? (firstElIdInReview ?? null) : null;
 
   const sentenceSnippets = useSentenceSnippets({
     ref,
@@ -1174,7 +1248,13 @@ export const LearningScreenProvider = ({
     contentOrigin: selectedContentStateMemoized.origin,
     isInReviewMode,
     reviewSentenceId,
-    reviewWordId,
+    reviewItemId,
+    playingSentenceId: masterPlay || null,
+    getNewReviewData: () =>
+      srsCalculationAndText({
+        contentType: srsRetentionKeyTypes.snippet,
+        timeNow: new Date(),
+      }).nextScheduledOptions['1'].card,
     contentSnippets: sentenceSnippetRecords,
     sentenceMap: sentenceMapMemoized,
     secondsState: secondsStateMemoized,
@@ -1454,6 +1534,11 @@ export const LearningScreenProvider = ({
         rangeLoopState,
         onlyCustomSnippetWordsState,
         setOnlyCustomSnippetWordsState: handleSetOnlyCustomSnippetWords,
+        postCustomSnippetsMemoized,
+        dueCustomSnippetsCount: dueCustomSnippetsMemoized.length,
+        enableCustomSnippetReviewState,
+        setEnableCustomSnippetReviewState,
+        handleReviewCustomSnippet,
         postWordsUnfilteredCount,
       }}
     >

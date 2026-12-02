@@ -99,7 +99,7 @@ const LearningScreenWordCard = ({ word, indexNum, isReadyForQuickReview }) => {
 
   const handlePlayFromContextFinal = (args) => {
     if (wordSentenceSnippet) {
-      sentenceSnippets.loopWordSnippet(word.id, {
+      sentenceSnippets.loopForReviewItem(word.id, {
         start: wordSentenceSnippet.start,
         end: wordSentenceSnippet.end,
         snippetId: wordSentenceSnippet.id,

@@ -27,11 +27,15 @@ type PlayFirstReviewItemArgs = ReviewPlayHandlers & {
   masterPlay: FormattedTranscriptTypes['id'] | null;
   /** Custom sentence snippets of this content (origin: 'sentence'). */
   sentenceSnippets?: Snippet[];
-  /** Loops a word's custom snippet (B on a word inside one). */
-  loopWordSnippet?: (
-    wordId: string,
+  /** Loops a custom snippet for a review item (a word, or the snippet). */
+  loopForReviewItem?: (
+    reviewItemId: string,
     clip: { start: number; end: number; snippetId: string },
   ) => void;
+  /** Custom snippets under review (they carry reviewData), by time. */
+  customSnippets?: Snippet[];
+  /** The clip the range loop is running, if any. */
+  loopingClipId?: string | null;
 };
 
 export function wordOverlapPlayTime(
@@ -87,16 +91,19 @@ export function getWordReplayTarget(
 
 export type ClosedPanelGradeTarget =
   | { kind: 'snippet'; item: Snippet }
+  | { kind: 'customSnippet'; item: Snippet }
   | { kind: 'word'; item: WordTypes }
   | { kind: 'sentence'; item: FormattedTranscriptTypes };
 
 export function closedPanelGradeTarget({
   snippets,
+  customSnippets = [],
   words,
   sentences,
   now,
 }: {
   snippets: Snippet[];
+  customSnippets?: Snippet[];
   words: WordTypes[];
   sentences: FormattedTranscriptTypes[];
   now: Date;
@@ -104,6 +111,11 @@ export function closedPanelGradeTarget({
   const snippet = snippets[0];
   if (snippet) {
     return { kind: 'snippet', item: snippet };
+  }
+
+  const customSnippet = customSnippets[0];
+  if (customSnippet) {
+    return { kind: 'customSnippet', item: customSnippet };
   }
 
   const word = words[0];
@@ -134,7 +146,9 @@ export function playFirstReviewItem({
   playFromThisContext,
   handleLoopReviewMode,
   sentenceSnippets = [],
-  loopWordSnippet,
+  loopForReviewItem,
+  customSnippets = [],
+  loopingClipId = null,
 }: PlayFirstReviewItemArgs) {
   const snippet = snippets[0];
   if (snippet) {
@@ -143,6 +157,27 @@ export function playFirstReviewItem({
       isContracted: snippet.isContracted,
       snippetId: snippet.id,
     });
+    return;
+  }
+
+  // B on a custom snippet under review loops it; B again pauses.
+  const customSnippet = customSnippets[0];
+  if (customSnippet) {
+    if (isVideoPlaying && loopingClipId === customSnippet.id) {
+      handlePause();
+      return;
+    }
+    if (
+      loopForReviewItem &&
+      typeof customSnippet.start === 'number' &&
+      typeof customSnippet.end === 'number'
+    ) {
+      loopForReviewItem(customSnippet.id, {
+        start: customSnippet.start,
+        end: customSnippet.end,
+        snippetId: customSnippet.id,
+      });
+    }
     return;
   }
 
@@ -155,8 +190,8 @@ export function playFirstReviewItem({
     }
 
     const replay = getWordReplayTarget(word, contentSnippets, sentenceSnippets);
-    if (replay?.kind === 'range' && loopWordSnippet) {
-      loopWordSnippet(word.id, replay);
+    if (replay?.kind === 'range' && loopForReviewItem) {
+      loopForReviewItem(word.id, replay);
       return;
     }
     if (replay?.kind === 'from') {

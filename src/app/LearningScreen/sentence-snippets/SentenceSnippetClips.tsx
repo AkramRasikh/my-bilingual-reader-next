@@ -204,7 +204,7 @@ const SentenceSnippetClips = ({
   );
 
   if (!context || !sentenceSnippets?.canCreate) return null;
-  if (sentenceSnippets.reviewSentenceId !== sentenceId) return null;
+  if (sentenceSnippets.targetSentenceId !== sentenceId) return null;
 
   const sentence = context.sentenceMapMemoized[sentenceId];
   if (!sentence) return null;

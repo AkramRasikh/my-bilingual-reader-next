@@ -73,10 +73,21 @@ const setup = (initialSnippets: Snippet[] = []) => {
   const deleteCalls: string[] = [];
   const notify = jest.fn();
   // Mutate, then `hook.rerender()`, to change the review item.
-  const review: { sentenceId: string | null; wordId: string | null } = {
+  const review: {
+    isInReviewMode: boolean;
+    sentenceId: string | null;
+    wordId: string | null;
+    playingSentenceId: string | null;
+  } = {
+    isInReviewMode: true,
     sentenceId: 's2',
     wordId: null,
+    playingSentenceId: null,
   };
+  const NEW_REVIEW_DATA = { due: '2026-11-28T05:00:00.000Z' };
+  const getNewReviewData = jest.fn(
+    () => NEW_REVIEW_DATA as unknown as Snippet['reviewData'],
+  );
 
   const hook = renderHook(() => {
     const [snippets, setSnippets] = useState<Snippet[]>(initialSnippets);
@@ -92,9 +103,11 @@ const setup = (initialSnippets: Snippet[] = []) => {
       ref: { current: media as unknown as HTMLVideoElement },
       contentId: 'content-1',
       contentOrigin: 'youtube',
-      isInReviewMode: true,
+      isInReviewMode: review.isInReviewMode,
       reviewSentenceId: review.sentenceId,
-      reviewWordId: review.wordId,
+      reviewItemId: review.wordId,
+      playingSentenceId: review.playingSentenceId,
+      getNewReviewData,
       contentSnippets: snippets,
       sentenceMap,
       secondsState,
@@ -131,7 +144,17 @@ const setup = (initialSnippets: Snippet[] = []) => {
     act(() => hook.result.current.api.holdEnd());
   };
 
-  return { hook, media, saveCalls, deleteCalls, notify, holdClip, review };
+  return {
+    hook,
+    media,
+    saveCalls,
+    deleteCalls,
+    notify,
+    holdClip,
+    review,
+    getNewReviewData,
+    NEW_REVIEW_DATA,
+  };
 };
 
 const savedClip: Snippet = {
@@ -372,7 +395,7 @@ describe('useSentenceSnippets', () => {
     hook.rerender();
 
     act(() =>
-      hook.result.current.api.loopWordSnippet('word-1', {
+      hook.result.current.api.loopForReviewItem('word-1', {
         start: 5,
         end: 7,
         snippetId: 'saved-1',
@@ -383,7 +406,7 @@ describe('useSentenceSnippets', () => {
       start: 5,
       end: 7,
       clipId: 'saved-1',
-      wordId: 'word-1',
+      reviewItemId: 'word-1',
     });
     expect(media.currentTime).toBe(5);
     expect(hook.result.current.api.focused).toBeNull();
@@ -393,6 +416,119 @@ describe('useSentenceSnippets', () => {
 
     // Moving on to the next review item ends the loop.
     review.wordId = 'word-2';
+    hook.rerender();
+    expect(hook.result.current.rangeLoopState).toBeNull();
+  });
+
+  describe('outside review mode', () => {
+    const outsideReview = (snippets: Snippet[] = []) => {
+      const ctx = setup(snippets);
+      ctx.review.isInReviewMode = false;
+      ctx.review.sentenceId = null;
+      ctx.review.playingSentenceId = 's2';
+      ctx.hook.rerender();
+      return ctx;
+    };
+
+    it('targets the playing sentence and makes a clip there', () => {
+      const { hook, holdClip } = outsideReview();
+      expect(hook.result.current.api.canCreate).toBe(true);
+      expect(hook.result.current.api.targetSentenceId).toBe('s2');
+      holdClip(5, 6);
+      expect(hook.result.current.api.focused?.clip).toMatchObject({
+        kind: 'draft',
+        sentenceId: 's2',
+      });
+    });
+
+    it('keeps the focused clip when playback crosses into the next sentence', () => {
+      const { hook, holdClip, review } = outsideReview();
+      holdClip(5, 9.5);
+      review.playingSentenceId = 's3';
+      hook.rerender();
+      expect(hook.result.current.api.focused?.clip.sentenceId).toBe('s2');
+      expect(hook.result.current.api.targetSentenceId).toBe('s2');
+    });
+
+    it('cannot make clips when nothing is playing', () => {
+      const { hook, review } = outsideReview();
+      review.playingSentenceId = null;
+      hook.rerender();
+      expect(hook.result.current.api.canCreate).toBe(false);
+    });
+
+    it('L1+X adds reviewData so the clip becomes a review item', async () => {
+      const { hook, holdClip, saveCalls, NEW_REVIEW_DATA } = outsideReview();
+      holdClip(5, 9.5);
+      await act(() => hook.result.current.api.save());
+      expect(saveCalls).toHaveLength(1);
+      expect(saveCalls[0].snippet.reviewData).toEqual(NEW_REVIEW_DATA);
+    });
+
+    it('L1+X on a saved clip without reviewData adds it', async () => {
+      const { hook, saveCalls, NEW_REVIEW_DATA } = outsideReview([savedClip]);
+      act(() => hook.result.current.api.selectLast());
+      await act(() => hook.result.current.api.save());
+      expect(saveCalls).toHaveLength(1);
+      expect(saveCalls[0].isUpdate).toBe(true);
+      expect(saveCalls[0].snippet).toMatchObject({
+        id: 'saved-1',
+        focusedText: 'parc',
+        reviewData: NEW_REVIEW_DATA,
+      });
+    });
+
+    it('L1+X keeps existing reviewData', async () => {
+      const reviewData = { due: '2026-12-01T05:00:00.000Z' };
+      const withReview = {
+        ...savedClip,
+        reviewData,
+      } as unknown as Snippet;
+      const { hook, saveCalls, notify, getNewReviewData } =
+        outsideReview([withReview]);
+      act(() => hook.result.current.api.selectLast());
+      await act(() => hook.result.current.api.save());
+      // Nothing changed, so nothing is saved.
+      expect(saveCalls).toHaveLength(0);
+      expect(notify).toHaveBeenCalledWith(SENTENCE_SNIPPET_ALREADY_SAVED_MESSAGE);
+      expect(getNewReviewData).not.toHaveBeenCalled();
+    });
+  });
+
+  it('in review mode L1+X never adds reviewData', async () => {
+    const { hook, saveCalls, getNewReviewData } = setup([savedClip]);
+    act(() => hook.result.current.api.selectLast());
+    act(() => hook.result.current.api.nudge('end', 1));
+    await act(() => hook.result.current.api.save());
+    expect(saveCalls).toHaveLength(1);
+    expect(saveCalls[0].snippet).not.toHaveProperty('reviewData');
+    expect(getNewReviewData).not.toHaveBeenCalled();
+  });
+
+  it('B on a custom snippet under review loops it until the item changes', () => {
+    const withReview = {
+      ...savedClip,
+      reviewData: { due: '2026-11-01T05:00:00.000Z' },
+    } as unknown as Snippet;
+    const { hook, review } = setup([withReview]);
+    review.sentenceId = null;
+    review.wordId = 'saved-1';
+    hook.rerender();
+
+    act(() =>
+      hook.result.current.api.loopForReviewItem('saved-1', {
+        start: 5,
+        end: 7,
+        snippetId: 'saved-1',
+      }),
+    );
+    expect(hook.result.current.rangeLoopState).toMatchObject({
+      clipId: 'saved-1',
+      reviewItemId: 'saved-1',
+    });
+    expect(hook.result.current.api.focused).toBeNull();
+
+    review.wordId = 'next-item';
     hook.rerender();
     expect(hook.result.current.rangeLoopState).toBeNull();
   });

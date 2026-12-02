@@ -68,7 +68,9 @@ const LearningScreenClosedPanelReviewActions = ({
             sentences: current.postSentencesMemoized,
             contentSnippets: current.contentSnippets,
             sentenceSnippets: current.sentenceSnippetRecords,
-            loopWordSnippet: current.sentenceSnippets.loopWordSnippet,
+            loopForReviewItem: current.sentenceSnippets.loopForReviewItem,
+            customSnippets: current.postCustomSnippetsMemoized,
+            loopingClipId: current.rangeLoopState?.clipId ?? null,
             isVideoPlaying: current.isVideoPlaying,
             masterPlay: current.masterPlay,
             handlePause: current.handlePause,
@@ -92,6 +94,7 @@ const LearningScreenClosedPanelReviewActions = ({
 
   const gradeTarget = closedPanelGradeTarget({
     snippets: learningScreen.postSnippetsMemoized,
+    customSnippets: learningScreen.postCustomSnippetsMemoized,
     words: learningScreen.postWordsMemoized,
     sentences: learningScreen.postSentencesMemoized,
     now: new Date(),
@@ -174,6 +177,16 @@ const LearningScreenClosedPanelReviewActions = ({
           handleDeleteWordDataProvider={
             learningScreen.handleDeleteWordDataProvider
           }
+        />
+      ) : null}
+      {gradeTarget.kind === 'customSnippet' ? (
+        <ReviewSRSToggles
+          key={gradeTarget.item.id}
+          isSnippet
+          isVocab={false}
+          contentItem={gradeTarget.item}
+          handleReviewFunc={learningScreen.handleReviewCustomSnippet}
+          isReadyForQuickReview
         />
       ) : null}
       {gradeTarget.kind === 'word' ? (
