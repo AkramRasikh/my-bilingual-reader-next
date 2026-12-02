@@ -28,6 +28,7 @@ import {
 } from '@/app/Providers/FetchDataProvider';
 import SnippetReviewBreakdownDefinitions from './SnippetReviewBreakdownDefinitions';
 import { useSnippetReviewDataMemoized } from './useSnippetReviewDataMemoized';
+import { snippetReviewL3Bridge } from './snippet-review-l3-bridge';
 import { indexOfFirstTogglableWordInRange } from './indexOfFirstTogglableWordInRange';
 import {
   getButtonMap,
@@ -531,6 +532,12 @@ const SnippetReview = ({
     togglableWordDataArrMemo,
     selectedWordDataMemo,
   };
+
+  // While L3 saves words here, it must not also toggle the English line.
+  useEffect(() => {
+    if (isOverlay || !isReadyForQuickReview) return;
+    return snippetReviewL3Bridge.claim();
+  }, [isOverlay, isReadyForQuickReview]);
 
   useEffect(() => {
     if (isOverlay || !isReadyForQuickReview) return;

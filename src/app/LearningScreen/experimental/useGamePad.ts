@@ -72,6 +72,7 @@ export function useGamepad(
     right: false,
   });
   const r3PrevRef = useRef(false);
+  const l3PrevRef = useRef(false);
   const xPrevRef = useRef(false);
   const xHoldSlowerRef = useRef(false);
   const clipHoldActiveRef = useRef(false);
@@ -446,6 +447,13 @@ export function useGamepad(
           dispatch('TIMER_PRESS');
         }
         r3PrevRef.current = r3;
+
+        // L3 saves a word on an active snippet card; the provider ignores it then.
+        const l3 = physical.sticks.l3;
+        if (rising(l3, l3PrevRef.current)) {
+          dispatch('TOGGLE_ENGLISH');
+        }
+        l3PrevRef.current = l3;
 
         menuFacePrevRef.current = {
           y: physical.face.y,

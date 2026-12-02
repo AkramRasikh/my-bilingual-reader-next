@@ -51,6 +51,7 @@ import { getUniqueSegmentOfArray } from './utils/get-unique-segment-of-array';
 import { getLoopTranscriptSegment as getLoopTranscriptSegmentFromTimes } from './utils/get-loop-transcript-segment';
 import { OverlappingSnippetData, ReviewDataTypes } from '../types/shared-types';
 import { useGamepad } from './experimental/useGamePad';
+import { snippetReviewL3Bridge } from '@/components/custom/SnippetReview/snippet-review-l3-bridge';
 import { useInputActions } from './experimental/useInputActions';
 import { useCountUpTimer } from '@/components/custom/CountUpTimer/useCountUpTimer';
 import { getSnippetTimeRange } from './learning-screen-review-time-range';
@@ -1364,6 +1365,12 @@ export const LearningScreenProvider = ({
     }
   };
 
+  // L3 saves a word on the active snippet review card, so only toggle elsewhere.
+  const handleToggleEnglish = () => {
+    if (snippetReviewL3Bridge.isClaimed()) return;
+    setOnlyShowEngState((prev) => !prev);
+  };
+
   const { dispatch } = useInputActions({
     handleRewind: handleRewindOrToggleContract,
     handleForward,
@@ -1382,6 +1389,7 @@ export const LearningScreenProvider = ({
     handleAddMasterToReview,
     handleToggleReviewMode,
     handleTimerPress: onCountUpTimerPress,
+    handleToggleEnglish,
     handleToggleSlowAudio,
     handleHoldSlowerAudio,
     handleReleaseSlowerAudio,

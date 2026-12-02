@@ -19,6 +19,7 @@ export type InputAction =
   | 'ADD_MASTER_TO_REVIEW'
   | 'TOGGLE_REVIEW_MODE'
   | 'TIMER_PRESS'
+  | 'TOGGLE_ENGLISH'
   | 'TOGGLE_SLOW_AUDIO'
   | 'HOLD_SLOWER_AUDIO'
   | 'RELEASE_SLOWER_AUDIO'
@@ -67,6 +68,8 @@ interface InputHandlers {
   handleAddMasterToReview: () => Promise<void>;
   handleToggleReviewMode: () => void;
   handleTimerPress: () => void;
+  /** L3 (except on an active snippet card): show/hide the English line. */
+  handleToggleEnglish: () => void;
   handleToggleSlowAudio: () => void;
   handleHoldSlowerAudio: () => void;
   handleReleaseSlowerAudio: () => void;
@@ -134,6 +137,9 @@ export const useInputActions = (handlers: InputHandlers) => {
         break;
       case 'TIMER_PRESS':
         currentHandlers.handleTimerPress();
+        break;
+      case 'TOGGLE_ENGLISH':
+        currentHandlers.handleToggleEnglish();
         break;
       case 'TOGGLE_SLOW_AUDIO':
         currentHandlers.handleToggleSlowAudio();
