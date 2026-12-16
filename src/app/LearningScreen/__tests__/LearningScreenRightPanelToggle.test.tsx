@@ -72,7 +72,7 @@ describe('LearningScreen right panel toggle', () => {
     expect(wordsInReview).toBeDisabled();
     expect(sentencesInReview).toBeDisabled();
     expect(snippetsInReview).toBeDisabled();
-    expect(wordsInReview.parentElement?.parentElement).toHaveClass('opacity-40');
+    expect(wordsInReview.closest('.opacity-40')).not.toBeNull();
     expect(wordsInReview.nextElementSibling).toHaveTextContent('🔤 (0/0)');
     expect(sentencesInReview.nextElementSibling).toHaveTextContent('📝 (0/0)');
     expect(snippetsInReview.nextElementSibling).toHaveTextContent('✂️ (0/0)');
@@ -89,7 +89,7 @@ describe('LearningScreen right panel toggle', () => {
       'on',
     );
     expect(wordsInReview).toBeEnabled();
-    expect(wordsInReview.parentElement?.parentElement).toHaveClass('opacity-100');
+    expect(wordsInReview.closest('.opacity-100')).not.toBeNull();
     fireEvent.click(reviewSwitch);
     expect(reviewSwitch).not.toBeChecked();
     expect(wordsInReview).toBeDisabled();
@@ -102,10 +102,14 @@ describe('LearningScreen right panel toggle', () => {
     expect(toggle).toHaveAccessibleName('Hide transcript panel');
     expect(toggle.previousElementSibling).toHaveAttribute(
       'data-testid',
-      'breakdown-rules-toggle',
+      'content-meta-toggle',
     );
     expect(
       toggle.previousElementSibling?.previousElementSibling,
+    ).toHaveAttribute('data-testid', 'breakdown-rules-toggle');
+    expect(
+      toggle.previousElementSibling?.previousElementSibling
+        ?.previousElementSibling,
     ).toHaveTextContent('Total/Min');
     expect(screen.getByTestId('transcript-tab-trigger')).toBeInTheDocument();
     expect(screen.getByTestId('transcript-item-secondary')).toBeInTheDocument();

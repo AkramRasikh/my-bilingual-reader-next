@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   active,
   assemble,
+  isUnanalysed,
   publish,
   windows,
   type DraftRow,
@@ -200,10 +201,17 @@ export default function PreciseReview() {
   const lastPage = Math.max(0, Math.ceil(visible.length / 3) - 1);
   const pageIndex = Math.min(lastPage, page);
   const missing = rows.filter((r) => r.review).length;
+  const unanalysed = rows.filter(isUnanalysed).length;
   return (
     <section className='w-lg space-y-3 rounded-lg border p-4 text-sm [&_button]:rounded [&_button]:border [&_button]:px-2 [&_button]:py-1 [&_button:disabled]:opacity-40 [&_input]:border-b'>
       <h2 className='font-semibold'>
         Chinese transcript · {rows.length} utterances · {missing} to review
+        {unanalysed > 0 && (
+          <span className='text-amber-800'>
+            {' '}
+            · {unanalysed} not analysed (Process / resume retries them)
+          </span>
+        )}
       </h2>
       <audio
         className='w-full'
@@ -224,14 +232,32 @@ export default function PreciseReview() {
         ) : (
           <button onClick={() => run()}>Process / resume</button>
         )}
-        <button onClick={() => download(publish(rows), 'transcript')}>
+        <button
+          onClick={() => {
+            if (
+              unanalysed > 0 &&
+              !confirm(
+                unanalysed +
+                  ' utterances have no translation or word breakdown. Export anyway?',
+              )
+            )
+              return;
+            download(publish(rows), 'transcript');
+          }}
+        >
           Export transcript
         </button>
         <button onClick={() => download(batches, 'alignment-draft')}>
           Export draft
         </button>
         <button
-          disabled={busy || loading || formatSelectionRequired || !!missing}
+          disabled={
+            busy ||
+            loading ||
+            formatSelectionRequired ||
+            !!missing ||
+            !!unanalysed
+          }
           onClick={() => {
             setLoading(true);
             void uploadContentToDb(publish(rows));

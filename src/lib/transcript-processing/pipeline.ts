@@ -269,6 +269,13 @@ export function publish(rows: DraftRow[]): ContentTranscriptTypes[] {
       : {}),
   }));
 }
+/**
+ * A row with neither a translation nor a word breakdown: its analysis
+ * failed or never ran. Clearing its review note does not change this.
+ */
+export function isUnanalysed(row: Pick<DraftRow, 'baseLang' | 'vocab'>) {
+  return !row.baseLang?.trim() && !row.vocab?.length;
+}
 export function active(rows: DraftRow[], time: number) {
   return rows.findLast((r) => r.time <= time && time < r.endTime);
 }
