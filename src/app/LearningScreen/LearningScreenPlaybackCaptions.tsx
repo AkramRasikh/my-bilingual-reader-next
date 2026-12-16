@@ -27,7 +27,7 @@ import {
 import { SentenceBreakdownOverlayBrick } from './SentenceBreakdownOverlayBrick';
 import { playbackCaptionBottom } from './captionLift';
 import useLearningScreen from './useLearningScreen';
-import TimedVocabText from './TimedVocabText';
+import TimedVocabText, { WordHintRow } from './TimedVocabText';
 import { hasTimedWords } from './utils/precise-timing';
 
 type CaptionMediaRef = RefObject<HTMLVideoElement | HTMLAudioElement | null>;
@@ -134,12 +134,15 @@ function CaptionLine({
   onSaveWord,
   originalContext,
   timedVocabMediaRef,
+  wordHintMediaRef,
 }: {
   sentence: PlaybackCaptionSentence;
   showEnglish: boolean;
   testId: string;
   /** With exact timing, highlight vocab by time/endTime against this media. */
   timedVocabMediaRef?: CaptionMediaRef;
+  /** Brick word hint: meanings of the words around the spoken one. */
+  wordHintMediaRef?: CaptionMediaRef;
   breakingDown?: boolean;
   reviewed?: boolean;
   showBreakdown?: boolean;
@@ -339,6 +342,15 @@ function CaptionLine({
           : null}
         </>
       )}
+      {wordHintMediaRef && hasTimedWords(sentence.vocab) ? (
+        <WordHintRow
+          words={sentence.vocab ?? []}
+          text={sentence.targetLang}
+          translation={sentence.baseLang}
+          mediaRef={wordHintMediaRef}
+          testId={`${testId}-word-hints`}
+        />
+      ) : null}
       {wordMeanings.length > 0 ? (
         <p
           data-testid={`${testId}-word-meanings`}
@@ -379,6 +391,7 @@ export function PlaybackCaptionStack({
   originalContext,
   liftPercent = 0,
   timedVocabMediaRef,
+  wordHintMediaRef,
 }: {
   previous: PlaybackCaptionSentence | null;
   current: PlaybackCaptionSentence | null;
@@ -392,6 +405,7 @@ export function PlaybackCaptionStack({
   originalContext?: string;
   liftPercent?: number;
   timedVocabMediaRef?: CaptionMediaRef;
+  wordHintMediaRef?: CaptionMediaRef;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const boxesRef = useRef(new Map<string, CaptionBox>());
@@ -465,6 +479,7 @@ export function PlaybackCaptionStack({
         onSaveWord={onSaveWord}
         originalContext={originalContext}
         timedVocabMediaRef={timedVocabMediaRef}
+        wordHintMediaRef={wordHintMediaRef}
       />
     </div>
   );
@@ -486,6 +501,7 @@ const LearningScreenPlaybackCaptions = ({
     selectedContentTitleState,
     isPreciseTiming,
     karaokeWordsState,
+    brickWordHintState,
     ref,
   } = useLearningScreen();
   const { languageSelectedState, wordsState } = useFetchData();
@@ -521,6 +537,9 @@ const LearningScreenPlaybackCaptions = ({
       liftPercent={captionLiftPercent}
       timedVocabMediaRef={
         isPreciseTiming && karaokeWordsState ? ref : undefined
+      }
+      wordHintMediaRef={
+        isPreciseTiming && brickWordHintState ? ref : undefined
       }
     />
   );

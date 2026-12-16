@@ -30,6 +30,8 @@ const LearningScreenActionBarVideoControls = () => {
     isPreciseTiming,
     karaokeWordsState,
     setKaraokeWordsState,
+    brickWordHintState,
+    setBrickWordHintState,
   } = useLearningScreen();
 
   return (
@@ -50,6 +52,19 @@ const LearningScreenActionBarVideoControls = () => {
             data-testid='english-switch'
           />
         </div>
+        {isPreciseTiming ? (
+          <div className={toggleRowClass}>
+            <Label data-testid='brick-word-hint-label' className={emojiClass}>
+              🔤
+            </Label>
+            <Switch
+              checked={brickWordHintState}
+              onCheckedChange={setBrickWordHintState}
+              data-testid='brick-word-hint-switch'
+              aria-label='Brick word hint'
+            />
+          </div>
+        ) : null}
         <div className={toggleRowClass}>
           <Label data-testid='track-current-label' className={emojiClass}>
             🔎
