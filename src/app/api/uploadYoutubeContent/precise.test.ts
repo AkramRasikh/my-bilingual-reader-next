@@ -1,6 +1,5 @@
 /** @jest-environment node */
 import { POST } from './route';
-import { uploadAudioCloudflare } from '@/app/shared-apis/upload-audio-cloudflare';
 import { db } from './firebase-admin-init';
 jest.mock('@/app/shared-apis/upload-audio-cloudflare', () => ({
   uploadAudioCloudflare: jest.fn(async () => true),
@@ -37,22 +36,10 @@ const request = (language = 'chinese', transcript: unknown[] = [row]) =>
       transcript,
     }),
   });
-const original = process.env.NEXT_PUBLIC_ENABLE_PRECISE_PUBLISH;
-afterEach(() => {
-  if (original === undefined)
-    delete process.env.NEXT_PUBLIC_ENABLE_PRECISE_PUBLISH;
-  else process.env.NEXT_PUBLIC_ENABLE_PRECISE_PUBLISH = original;
-});
-test('gated before any media or database writes', async () => {
-  delete process.env.NEXT_PUBLIC_ENABLE_PRECISE_PUBLISH;
-  expect((await POST(request())).status).toBe(403);
-  expect(uploadAudioCloudflare).not.toHaveBeenCalled();
-});
 test.each(['chinese', 'french', 'japanese', 'arabic'])(
   'mocked save and reload %s',
   async (language) => {
     const precise = language === 'chinese';
-    process.env.NEXT_PUBLIC_ENABLE_PRECISE_PUBLISH = String(precise);
     const transcript = precise
       ? [row]
       : [{ id: 'two', time: 1, targetLang: 'text', baseLang: '' }];

@@ -230,17 +230,15 @@ export default function PreciseReview() {
         <button onClick={() => download(batches, 'alignment-draft')}>
           Export draft
         </button>
-        {process.env.NEXT_PUBLIC_ENABLE_PRECISE_PUBLISH === 'true' && (
-          <button
-            disabled={busy || loading || formatSelectionRequired || !!missing}
-            onClick={() => {
-              setLoading(true);
-              void uploadContentToDb(publish(rows));
-            }}
-          >
-            Save reviewed transcript
-          </button>
-        )}
+        <button
+          disabled={busy || loading || formatSelectionRequired || !!missing}
+          onClick={() => {
+            setLoading(true);
+            void uploadContentToDb(publish(rows));
+          }}
+        >
+          Save reviewed transcript
+        </button>
       </div>
       <p role='status'>{status}</p>
       <select

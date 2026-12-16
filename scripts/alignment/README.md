@@ -18,7 +18,7 @@ batch URL or batch key is required. The model calls still use external APIs.
 Alternatively, set TRANSCRIPT_BATCH_URL to the analyseTranscriptBatch Firebase HTTP function URL
 and TRANSCRIPT_BATCH_KEY to the same private random value configured in Functions.
 Restart Next.js after changing configuration. Keep the Next server local.
-Leave NEXT_PUBLIC_ENABLE_PRECISE_PUBLISH unset until the reader supports intervals.
+Save reviewed transcript publishes the aligned transcript; the reader plays its exact intervals.
 
 Choose Chinese and enable precise processing before downloading. Choose Process / resume.
 Audio stays local during analysis. Text, cue identifiers, context and pause hints go to

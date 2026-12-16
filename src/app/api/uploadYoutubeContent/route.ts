@@ -10,23 +10,6 @@ export async function POST(req: Request) {
     const { url, title, language, publicAudioUrl, publicVideoUrl, transcript } =
       await req.json();
 
-    if (
-      language === 'chinese' &&
-      Array.isArray(transcript) &&
-      transcript.some(
-        (row) => row.endTime != null || !Number.isInteger(row.time),
-      ) &&
-      process.env.NEXT_PUBLIC_ENABLE_PRECISE_PUBLISH !== 'true'
-    ) {
-      return Response.json(
-        {
-          error:
-            'Precise publishing is disabled until player support is available.',
-        },
-        { status: 403 },
-      );
-    }
-
     let contentUploaded = false;
     let audioUploaded = false;
 
