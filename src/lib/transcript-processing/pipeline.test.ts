@@ -2,6 +2,7 @@
 import {
   active,
   assemble,
+  isUnanalysed,
   parseCues,
   publish,
   windows,
@@ -85,3 +86,12 @@ if (process.env.CHINESE_FIXTURE)
     expect(rows.map((r) => r.targetLang)).toEqual(input.map((c) => c.text));
     expect(active(rows, 13.9)).toBeUndefined();
   });
+
+test('isUnanalysed: no translation and no words', () => {
+  expect(isUnanalysed({ baseLang: '', vocab: [] })).toBe(true);
+  expect(isUnanalysed({ baseLang: '  ', vocab: [] })).toBe(true);
+  expect(isUnanalysed({ baseLang: 'OK', vocab: [] })).toBe(false);
+  expect(
+    isUnanalysed({ baseLang: '', vocab: [{ start: 0, end: 1, surfaceForm: '好', meaning: 'OK' }] }),
+  ).toBe(false);
+});

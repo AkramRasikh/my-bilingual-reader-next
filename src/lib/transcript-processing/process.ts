@@ -1,4 +1,10 @@
-import { assemble, requestFor, type Batch, type Analysis } from './pipeline';
+import {
+  assemble,
+  isUnanalysed,
+  requestFor,
+  type Batch,
+  type Analysis,
+} from './pipeline';
 
 class BatchFailure extends Error {
   constructor(
@@ -91,7 +97,8 @@ export async function processBatches(
     if (
       only !== undefined
         ? i !== only
-        : b.rows?.every((r) => !r.review) || b.rows?.some((r) => r.manual)
+        : b.rows?.every((r) => !r.review && !isUnanalysed(r)) ||
+          b.rows?.some((r) => r.manual)
     )
       continue;
     report(

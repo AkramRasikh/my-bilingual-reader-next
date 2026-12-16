@@ -1,6 +1,7 @@
 /** @jest-environment node */
 import { POST } from './route';
 import { db } from './firebase-admin-init';
+import { uploadAudioCloudflare } from '@/app/shared-apis/upload-audio-cloudflare';
 jest.mock('@/app/shared-apis/upload-audio-cloudflare', () => ({
   uploadAudioCloudflare: jest.fn(async () => true),
   uploadVideoCloudflare: jest.fn(async () => true),
@@ -29,7 +30,7 @@ const request = (language = 'chinese', transcript: unknown[] = [row]) =>
     method: 'POST',
     body: JSON.stringify({
       language,
-      url: 'url',
+      url: 'https://www.youtube.com/watch?v=qNd8f5jxMcc',
       title: 'test',
       publicAudioUrl: '/youtube/a.mp3',
       publicVideoUrl: '/youtube-video/a.mp4',
@@ -54,3 +55,23 @@ test.each(['chinese', 'french', 'japanese', 'arabic'])(
     expect(JSON.parse(stored).content).toEqual(transcript);
   },
 );
+
+test('stores under the YouTube video ID', async () => {
+  let path = '';
+  (db.ref as jest.Mock).mockImplementation((ref: string) => {
+    path = ref;
+    return { once: async () => ({ exists: () => false }), set: async () => {} };
+  });
+  expect((await POST(request())).status).toBe(200);
+  expect(path).toBe('chinese/content/qNd8f5jxMcc');
+});
+
+test('refuses a video that already exists before uploading media', async () => {
+  (uploadAudioCloudflare as jest.Mock).mockClear();
+  (db.ref as jest.Mock).mockReturnValue({
+    once: async () => ({ exists: () => true }),
+    set: async () => {},
+  });
+  expect((await POST(request())).status).toBe(409);
+  expect(uploadAudioCloudflare).not.toHaveBeenCalled();
+});

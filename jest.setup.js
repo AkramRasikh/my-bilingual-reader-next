@@ -8,6 +8,7 @@ class ResizeObserverMock {
 
 global.ResizeObserver = ResizeObserverMock;
 
-if (!Element.prototype.scrollTo) {
+// Node-environment suites (API routes) have no DOM.
+if (typeof Element !== 'undefined' && !Element.prototype.scrollTo) {
   Element.prototype.scrollTo = () => {};
 }

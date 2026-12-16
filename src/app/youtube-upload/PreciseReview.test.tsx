@@ -18,7 +18,7 @@ test('review, regroup, edit, and restore a draft without publishing', () => {
     publicAudioUrlState: '/youtube/test.mp3',
   });
   const { unmount } = render(<PreciseReview />);
-  expect(screen.queryByText('Save reviewed transcript')).toBeNull();
+  expect(screen.getByText('Save reviewed transcript')).toBeInTheDocument();
   fireEvent.click(screen.getAllByText('Merge with next')[0]);
   expect(screen.getByText('大家好嗯')).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Split after'), {
