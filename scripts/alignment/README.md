@@ -1,0 +1,33 @@
+# Chinese YouTube preview
+
+Use a local Next.js server with the existing yt-dlp setup and FFmpeg on PATH.
+Install Python 3.12 and stable-ts in a virtual environment outside the repository.
+The first alignment loads the Whisper small model and may download its weights.
+
+```sh
+python3.12 -m venv ~/.venvs/reader-alignment
+~/.venvs/reader-alignment/bin/python -m pip install stable-ts==2.19.1
+```
+
+Set ALIGNMENT_PYTHON in .env.local to the absolute path to that Python executable.
+Set TRANSCRIPT_BATCH_URL to the analyseTranscriptBatch Firebase HTTP function URL
+and TRANSCRIPT_BATCH_KEY to the same private random value configured in Functions.
+Restart Next.js after changing configuration. Keep the Next server local.
+Leave NEXT_PUBLIC_ENABLE_PRECISE_PUBLISH unset until the reader supports intervals.
+
+Choose Chinese and enable precise processing before downloading. Choose Process / resume.
+Audio stays local during analysis. Text, cue identifiers, context and pause hints go to
+Firebase and the existing model provider, including its configured fallback.
+Without Python, the analysis uses estimated cue timings. Without Firebase configuration,
+the source transcript and completed alignment remain available for export.
+
+The browser stores drafts by YouTube URL and local audio path. Reopening the same download
+with identical cues restores the draft. Use distinct media titles, since the existing downloader
+reuses files by title. Export draft includes source offsets and local token data.
+Export transcript strips processing metadata. Retry batch replaces that batch from the original
+subtitles. Manual regrouping clears affected annotations. Re-enter translations before marking
+those rows reviewed. Batch boundaries constrain merging. Precise preview uses local audio.
+
+Offsets count Unicode code points in whitespace-stripped normalized text. rawOffsets maps each
+original cue boundary to a normalized offset relative to its cue. Acoustic tokens use window-relative
+character offsets and absolute integer milliseconds. Reader intervals are half-open in seconds.

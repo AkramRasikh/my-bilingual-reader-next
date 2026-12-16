@@ -1,0 +1,34 @@
+import { render, screen, fireEvent } from '@testing-library/react';
+import { randomUUID } from 'node:crypto';
+import { parseCues } from '@/lib/transcript-processing/pipeline';
+import PreciseReview from './PreciseReview';
+import { useYoutubeUpload } from './YoutubeUploadProvider';
+jest.mock('./YoutubeUploadProvider', () => ({ useYoutubeUpload: jest.fn() }));
+
+test('review, regroup, edit, and restore a draft without publishing', () => {
+  Object.defineProperty(window.crypto, 'randomUUID', {
+    value: randomUUID,
+    configurable: true,
+  });
+  const sourceCues = parseCues(
+    '1\n00:00:13,213 --> 00:00:13,847\n大家好\n\n2\n00:00:13,947 --> 00:00:14,481\n嗯',
+  );
+  (useYoutubeUpload as jest.Mock).mockReturnValue({
+    sourceCues,
+    publicAudioUrlState: '/youtube/test.mp3',
+  });
+  const { unmount } = render(<PreciseReview />);
+  expect(screen.queryByText('Save reviewed transcript')).toBeNull();
+  fireEvent.click(screen.getAllByText('Merge with next')[0]);
+  expect(screen.getByText('大家好嗯')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Split after'), {
+    target: { value: '3' },
+  });
+  fireEvent.change(screen.getAllByLabelText('baseLang')[0], {
+    target: { value: 'Hello everyone' },
+  });
+  unmount();
+  render(<PreciseReview />);
+  expect(screen.getByText('Hello everyone')).toBeInTheDocument();
+  expect(screen.getByText('▶ 13.947 – 14.481')).toBeInTheDocument();
+});

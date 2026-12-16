@@ -5,10 +5,27 @@ import {
 import { addContentLogic } from './uploadContentToFirebase';
 import { v4 as uuidv4 } from 'uuid';
 
-export async function POST(req) {
+export async function POST(req: Request) {
   try {
     const { url, title, language, publicAudioUrl, publicVideoUrl, transcript } =
       await req.json();
+
+    if (
+      language === 'chinese' &&
+      Array.isArray(transcript) &&
+      transcript.some(
+        (row) => row.endTime != null || !Number.isInteger(row.time),
+      ) &&
+      process.env.NEXT_PUBLIC_ENABLE_PRECISE_PUBLISH !== 'true'
+    ) {
+      return Response.json(
+        {
+          error:
+            'Precise publishing is disabled until player support is available.',
+        },
+        { status: 403 },
+      );
+    }
 
     let contentUploaded = false;
     let audioUploaded = false;
@@ -67,8 +84,13 @@ export async function POST(req) {
     );
   } catch (err) {
     console.error(err);
-    return new Response(JSON.stringify({ error: err.message }), {
-      status: 500,
-    });
+    return new Response(
+      JSON.stringify({
+        error: err instanceof Error ? err.message : String(err),
+      }),
+      {
+        status: 500,
+      },
+    );
   }
 }
