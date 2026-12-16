@@ -1,6 +1,12 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 import {
   useFetchData,
@@ -21,6 +27,11 @@ import {
 import { SentenceBreakdownOverlayBrick } from './SentenceBreakdownOverlayBrick';
 import { playbackCaptionBottom } from './captionLift';
 import useLearningScreen from './useLearningScreen';
+import TimedVocabText, { useActiveTimedWord } from './TimedVocabText';
+import { hasTimedWords } from './utils/precise-timing';
+
+type CaptionMediaRef = RefObject<HTMLVideoElement | HTMLAudioElement | null>;
+const NO_VOCAB: NonNullable<PlaybackCaptionSentence['vocab']> = [];
 
 export type PlaybackCaptionSentence = {
   id?: string;
@@ -29,7 +40,12 @@ export type PlaybackCaptionSentence = {
   meaning?: string;
   sentenceStructure?: string;
   time?: number;
-  vocab?: Array<{ surfaceForm?: string; meaning?: string }>;
+  vocab?: Array<{
+    surfaceForm?: string;
+    meaning?: string;
+    time?: number;
+    endTime?: number;
+  }>;
   targetLangformatted?: TargetLangFormattedChunk[];
 };
 
@@ -60,6 +76,7 @@ function captionEnglish(sentence: PlaybackCaptionSentence) {
 }
 
 const CAPTION_MOVE_MS = 450;
+
 
 type CaptionBox = {
   left: number;
@@ -118,10 +135,13 @@ function CaptionLine({
   wordsState,
   onSaveWord,
   originalContext,
+  timedVocabMediaRef,
 }: {
   sentence: PlaybackCaptionSentence;
   showEnglish: boolean;
   testId: string;
+  /** With exact timing, highlight vocab by time/endTime against this media. */
+  timedVocabMediaRef?: CaptionMediaRef;
   breakingDown?: boolean;
   reviewed?: boolean;
   showBreakdown?: boolean;
@@ -138,6 +158,14 @@ function CaptionLine({
   const hasBreakdown = Boolean(sentence.sentenceStructure);
   const pieces = showBreakdown ? captionBreakdownPieces(sentence) : [];
   const wordMeanings = pieces.filter((piece) => piece.meaning);
+  // Karaoke on the breakdown: the spoken piece's Chinese is tinted (the
+  // colours link it to its pinyin and English).
+  const activePieceIndex = useActiveTimedWord(
+    pieces.length > 0 && hasTimedWords(sentence.vocab)
+      ? timedVocabMediaRef
+      : undefined,
+    sentence.vocab ?? NO_VOCAB,
+  );
   const onSavePiece = breakdownPieceSaveHandler({
     onSaveWord,
     sentenceId: sentence.id,
@@ -264,6 +292,7 @@ function CaptionLine({
           wordsState={wordsState}
           onSavePiece={onSavePiece}
           sentenceId={sentence.id}
+          activeIndex={activePieceIndex}
         />
       ) : (
         <>
@@ -272,7 +301,14 @@ function CaptionLine({
           data-testid={`${testId}-target`}
           className={`leading-tight${canSelectPlainCaption ? ' pointer-events-auto select-text' : ''}`}
         >
-          {sentence.targetLangformatted?.length
+          {timedVocabMediaRef && hasTimedWords(sentence.vocab) ? (
+            <TimedVocabText
+              text={sentence.targetLang}
+              words={sentence.vocab ?? []}
+              mediaRef={timedVocabMediaRef}
+              testId={`${testId}-timed`}
+            />
+          ) : sentence.targetLangformatted?.length
             ? sentence.targetLangformatted.map((chunk, index) => {
                 const saved = chunk.savedWords.length > 0;
                 return (
@@ -353,6 +389,7 @@ export function PlaybackCaptionStack({
   onSaveWord,
   originalContext,
   liftPercent = 0,
+  timedVocabMediaRef,
 }: {
   previous: PlaybackCaptionSentence | null;
   current: PlaybackCaptionSentence | null;
@@ -365,6 +402,7 @@ export function PlaybackCaptionStack({
   onSaveWord?: (params: HandleSaveWordCallTypes) => void;
   originalContext?: string;
   liftPercent?: number;
+  timedVocabMediaRef?: CaptionMediaRef;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const boxesRef = useRef(new Map<string, CaptionBox>());
@@ -437,6 +475,7 @@ export function PlaybackCaptionStack({
         wordsState={wordsState}
         onSaveWord={onSaveWord}
         originalContext={originalContext}
+        timedVocabMediaRef={timedVocabMediaRef}
       />
     </div>
   );
@@ -456,6 +495,10 @@ const LearningScreenPlaybackCaptions = ({
     playbackCaptionBreakdownId,
     handleSaveWord,
     selectedContentTitleState,
+    isPreciseTiming,
+    karaokeWordsState,
+    breakdownOpenByDefaultState,
+    ref,
   } = useLearningScreen();
   const { languageSelectedState, wordsState } = useFetchData();
 
@@ -479,8 +522,11 @@ const LearningScreenPlaybackCaptions = ({
           isBreakingDownSentenceArrState.includes(masterPlayComprehensive.id),
       )}
       reviewed={Boolean(masterPlayComprehensive?.reviewData?.due)}
+      // With breakdowns open by default, the breakdown action flips a
+      // sentence closed (and open again) instead of open.
       showBreakdown={
-        playbackCaptionBreakdownId === masterPlayComprehensive?.id &&
+        (playbackCaptionBreakdownId === masterPlayComprehensive?.id) !==
+          Boolean(breakdownOpenByDefaultState) &&
         Boolean(masterPlayComprehensive?.sentenceStructure)
       }
       languageSelectedState={languageSelectedState}
@@ -488,6 +534,9 @@ const LearningScreenPlaybackCaptions = ({
       onSaveWord={handleSaveWord}
       originalContext={selectedContentTitleState}
       liftPercent={captionLiftPercent}
+      timedVocabMediaRef={
+        isPreciseTiming && karaokeWordsState ? ref : undefined
+      }
     />
   );
 };

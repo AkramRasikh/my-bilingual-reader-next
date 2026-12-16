@@ -20,6 +20,7 @@ export interface ContentTranscriptTypes {
   baseLang: string;
   targetLang: string;
   time: number;
+  endTime?: number;
   meaning?: string;
   reviewData?: ReviewDataTypes;
   sentenceStructure?: string;
@@ -49,6 +50,11 @@ export interface SentenceMapItemTypes extends FormattedTranscriptTypes {
 }
 
 export interface Vocab {
+  transliteration?: string;
+  time?: number;
+  endTime?: number;
+  startEstimated?: boolean;
+  endEstimated?: boolean;
   meaning: string;
   surfaceForm: string;
 }

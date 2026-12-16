@@ -7,13 +7,19 @@ import {
   useRef,
   useState,
 } from 'react';
+import type { Cue, DraftRow } from '@/lib/transcript-processing/pipeline';
+import type { ContentTranscriptTypes } from '../types/content-types';
 import useMapTranscriptToSeconds from '../LearningScreen/hooks/useMapTranscriptToSeconds';
 import { useFetchData } from '../Providers/FetchDataProvider';
 
-const YoutubeUploadContext = createContext(null);
+const YoutubeUploadContext = createContext<ReturnType<
+  typeof useUploadState
+> | null>(null);
 
 export function useYoutubeUpload() {
-  return useContext(YoutubeUploadContext);
+  const state = useContext(YoutubeUploadContext);
+  if (!state) throw Error('Missing upload provider');
+  return state;
 }
 
 export type LanguageOption = 'japanese' | 'chinese' | 'arabic' | 'french' | '';
@@ -36,7 +42,10 @@ export type YoutubeFormat = {
   kind: 'audio' | 'video' | 'both';
 };
 
-export function YoutubeUploadProvider({ children }) {
+function useUploadState() {
+  const [precise, setPrecise] = useState(false);
+  const [sourceCues, setSourceCues] = useState<Cue[]>([]);
+  const [sourceForm, setSourceForm] = useState<FormData>();
   const [form, setForm] = useState<FormData>({
     url: '',
     language: '',
@@ -51,7 +60,9 @@ export function YoutubeUploadProvider({ children }) {
   const [isVideoPlaying, setIsVideoPlaying] = useState(false);
   const [videoTitleState, setVideoTitleState] = useState('');
   const [message, setMessage] = useState<string | null>(null);
-  const [transcriptState, setTranscriptState] = useState([]);
+  const [transcriptState, setTranscriptState] = useState<
+    (ContentTranscriptTypes & { originalIndex: number })[]
+  >([]);
   const [publicAudioUrlState, setPublicAudioUrlState] = useState('');
   const [secondsState, setSecondsState] = useState([]);
   const [onlyShowNonBaseLangState, setOnlyShowNonBaseLangState] =
@@ -60,9 +71,7 @@ export function YoutubeUploadProvider({ children }) {
   const [formatSelectionRequired, setFormatSelectionRequired] = useState(false);
   const [formatDialogOpen, setFormatDialogOpen] = useState(false);
   const [formatListError, setFormatListError] = useState<string | null>(null);
-  const [formatRetryError, setFormatRetryError] = useState<string | null>(
-    null,
-  );
+  const [formatRetryError, setFormatRetryError] = useState<string | null>(null);
   const masterPlay =
     secondsState?.length > 0 ? secondsState[Math.floor(currentTime)] : '';
 
@@ -83,7 +92,7 @@ export function YoutubeUploadProvider({ children }) {
 
   useMapTranscriptToSeconds({
     ref: youtubeMediaRef,
-    content: transcriptState,
+    content: sourceCues.length ? [] : transcriptState,
     secondsState,
     setSecondsState,
     setLoopSecondsState: () => {},
@@ -97,15 +106,24 @@ export function YoutubeUploadProvider({ children }) {
   };
 
   const handlePause = () => {
-    youtubeMediaRef.current.pause();
+    youtubeMediaRef.current?.pause();
   };
 
-  const playFromHere = (time) => {
+  const playFromHere = (time: number) => {
+    if (!youtubeMediaRef.current) return;
     youtubeMediaRef.current.currentTime = time;
     youtubeMediaRef.current.play();
   };
 
-  const uploadContentToDb = async () => {
+  const uploadContentToDb = async (reviewed?: ContentTranscriptTypes[]) => {
+    if (
+      sourceCues.length &&
+      (!reviewed || JSON.stringify(form) !== JSON.stringify(sourceForm))
+    ) {
+      setMessage('Restore the original download settings before saving.');
+      setLoading(false);
+      return;
+    }
     try {
       const res = await fetch('/api/uploadYoutubeContent', {
         method: 'POST',
@@ -118,7 +136,9 @@ export function YoutubeUploadProvider({ children }) {
           publicVideoUrl: publicAudioUrlState
             .replace(/\.mp3$/, '.mp4')
             .replace('youtube', 'youtube-video'),
-          transcript: transcriptState.map(({ originalIndex, ...rest }) => rest),
+          transcript:
+            reviewed ??
+            transcriptState.map(({ originalIndex, ...rest }) => rest),
         }),
       });
 
@@ -175,9 +195,6 @@ export function YoutubeUploadProvider({ children }) {
     if (form?.url === '' && videoTitleState) {
       setVideoTitleState('');
     }
-    if (form?.url === '' && title) {
-      setVideoTitleState('');
-    }
     checkYoutubeVideoLoads();
   }, [form, videoTitleState]);
 
@@ -199,14 +216,17 @@ export function YoutubeUploadProvider({ children }) {
           url: form.url,
           title: form.title,
           language: form.language,
+          precise: precise && form.language === 'chinese',
         }),
       });
 
       const data = await res.json();
       if (res.ok) {
+        setSourceCues(data.sourceCues ?? []);
+        setSourceForm(form);
         setPublicAudioUrlState(data.publicUrl);
         setTranscriptState(
-          data.transcript.map((item, index) => ({
+          data.transcript.map((item: DraftRow, index: number) => ({
             ...item,
             originalIndex: index,
           })),
@@ -271,40 +291,50 @@ export function YoutubeUploadProvider({ children }) {
     }
   };
 
+  return {
+    precise,
+    setPrecise,
+    sourceCues,
+    sourceForm,
+    form,
+    setForm,
+    loading,
+    setLoading,
+    message,
+    setMessage,
+    videoTitleState,
+    getYoutubeData,
+    transcriptState,
+    setTranscriptState,
+    publicAudioUrlState,
+    youtubeMediaRef,
+    handleTimeUpdate,
+    masterPlay,
+    uploadContentToDb,
+    handlePause,
+    playFromHere,
+    isVideoPlaying,
+    setIsVideoPlaying,
+    onlyShowNonBaseLangState,
+    setOnlyShowNonBaseLangState,
+    numberOfBaseLangLessItems,
+    formats,
+    formatSelectionRequired,
+    formatDialogOpen,
+    setFormatDialogOpen,
+    formatListError,
+    formatRetryError,
+    retryVideoDownload,
+  };
+}
+export function YoutubeUploadProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const state = useUploadState();
   return (
-    <YoutubeUploadContext.Provider
-      value={{
-        form,
-        setForm,
-        loading,
-        setLoading,
-        message,
-        setMessage,
-        videoTitleState,
-        getYoutubeData,
-        transcriptState,
-        setTranscriptState,
-        publicAudioUrlState,
-        youtubeMediaRef,
-        handleTimeUpdate,
-        masterPlay,
-        uploadContentToDb,
-        handlePause,
-        playFromHere,
-        isVideoPlaying,
-        setIsVideoPlaying,
-        onlyShowNonBaseLangState,
-        setOnlyShowNonBaseLangState,
-        numberOfBaseLangLessItems,
-        formats,
-        formatSelectionRequired,
-        formatDialogOpen,
-        setFormatDialogOpen,
-        formatListError,
-        formatRetryError,
-        retryVideoDownload,
-      }}
-    >
+    <YoutubeUploadContext.Provider value={state}>
       {children}
     </YoutubeUploadContext.Provider>
   );

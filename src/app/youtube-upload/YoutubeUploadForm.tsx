@@ -20,6 +20,9 @@ import clsx from 'clsx';
 const YouTubeUploadForm = () => {
   const {
     form,
+    precise,
+    setPrecise,
+    sourceCues,
     setForm,
     loading,
     setLoading,
@@ -120,16 +123,28 @@ const YouTubeUploadForm = () => {
           />
         </div>
 
+        {form.language === 'chinese' && (
+          <label className='flex gap-2 text-sm'>
+            <input
+              type='checkbox'
+              checked={precise}
+              onChange={(e) => setPrecise(e.target.checked)}
+            />
+            Precise Chinese alignment and breakdown
+          </label>
+        )}
         <Button type='submit' disabled={disableSubmit}>
           {loading ? 'Processing...' : 'Download Audio'}
         </Button>
-        {transcriptState && publicAudioUrlState && (
+        {!sourceCues.length && transcriptState && publicAudioUrlState && (
           <Button
             onClick={handleUploadToDb}
             disabled={disableUploadToDb}
             className='ml-2'
           >
-            {loading && !formatSelectionRequired ? 'Uploading...' : 'Upload to DB'}
+            {loading && !formatSelectionRequired
+              ? 'Uploading...'
+              : 'Upload to DB'}
           </Button>
         )}
         {formatSelectionRequired && (

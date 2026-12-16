@@ -1,3 +1,4 @@
+import { parseCues, assemble } from '@/lib/transcript-processing/pipeline';
 import fs from 'fs';
 import fsPromise from 'fs/promises';
 import path from 'path';
@@ -10,13 +11,10 @@ import { downloadYoutubeAudio } from './downloadYoutubeAudio';
 import { sanitizeFilename } from './santizeFilename';
 import { downloadYoutubeVideo } from './downloadYoutubeVideo';
 import { listYoutubeFormats } from './listYoutubeFormats';
-import {
-  isYoutubeFormatId,
-  type YoutubeFormat,
-} from './youtubeFormats';
+import { isYoutubeFormatId, type YoutubeFormat } from './youtubeFormats';
 import * as OpenCC from 'opencc-js';
 
-const googleLanguagesKey = {
+const googleLanguagesKey: Record<string, string> = {
   [japanese]: 'ja',
   [chinese]: 'zh',
   [arabic]: 'ar',
@@ -51,6 +49,7 @@ const findDownloadedFile = (dir: string, baseName: string) => {
 };
 
 export type YoutubeDownloadBody = {
+  precise?: boolean;
   url?: string;
   title?: string;
   language?: string;
@@ -64,6 +63,7 @@ export type YoutubeDownloadResponse = {
   body: {
     error?: string;
     transcript?: unknown;
+    sourceCues?: ReturnType<typeof parseCues>;
     publicUrl?: string;
     publicVideoUrl?: string | null;
     formatSelectionRequired?: boolean;
@@ -107,7 +107,9 @@ const retryVideoDownload = async ({
   } catch (error) {
     return {
       status: 500,
-      body: { error: error instanceof Error ? error.message : 'Video download failed' },
+      body: {
+        error: error instanceof Error ? error.message : 'Video download failed',
+      },
     };
   }
 
@@ -162,7 +164,8 @@ export async function runYoutubeDownload(
     return {
       status: 500,
       body: {
-        error: error instanceof Error ? error.message : 'Failed to get subtitles',
+        error:
+          error instanceof Error ? error.message : 'Failed to get subtitles',
       },
     };
   }
@@ -197,14 +200,35 @@ export async function runYoutubeDownload(
   const videoOutputPath = path.join(youtubeVideoPath, `${baseName}.%(ext)s`);
 
   let videoDownloaded = false;
+  let audioDownloaded = false;
   try {
-    await downloadYoutubeAudio({ outTemplate: audioOutputPath, url });
-    videoDownloaded = await downloadYoutubeVideo({
-      outTemplate: videoOutputPath,
+    await downloadYoutubeAudio({
+      outTemplate: audioOutputPath,
       url,
+      automaticClient: language === chinese,
     });
+    audioDownloaded = true;
   } catch (error) {
+    if (language === chinese) {
+      const detail =
+        error instanceof Error
+          ? error.message.split('\n').find((line) => line.startsWith('ERROR:'))
+          : undefined;
+      return {
+        status: 502,
+        body: { error: detail ?? 'Unable to download YouTube audio.' },
+      };
+    }
     console.log('## failed to get audio ', error);
+  }
+  try {
+    if (audioDownloaded)
+      videoDownloaded = await downloadYoutubeVideo({
+        outTemplate: videoOutputPath,
+        url,
+      });
+  } catch (error) {
+    console.log('## failed to get video ', error);
   }
 
   const file = findDownloadedFile(youtubeAudioPath, baseName);
@@ -244,46 +268,62 @@ export async function runYoutubeDownload(
     'utf-8',
   );
 
-  const subtitles = [];
+  const sourceCues =
+    language === chinese && input.precise === true
+      ? parseCues(
+          targetRaw,
+          isTraditionalChineseSubtitle
+            ? getTraditionalChineseConverter(targetLangFilesFiltered)
+            : undefined,
+        )
+      : undefined;
+  const subtitles: {
+    index: number;
+    start: string;
+    end: string;
+    targetLang: string;
+    baseLang: string;
+  }[] = [];
   const targetBlocks = targetRaw.split(/\n\s*\n/);
-  targetBlocks.forEach((block, index) => {
-    const lines = block.trim().split('\n');
-    if (lines.length >= 3) {
-      const time = lines[1].split(' --> ');
-      const rawText = lines.slice(2).join(' ').replace(/\r/g, '');
-      const text = isTraditionalChineseSubtitle
-        ? getTraditionalChineseConverter(targetLangFilesFiltered)(rawText)
-        : rawText;
+  if (!sourceCues)
+    targetBlocks.forEach((block, index) => {
+      const lines = block.trim().split('\n');
+      if (lines.length >= 3) {
+        const time = lines[1].split(' --> ');
+        const rawText = lines.slice(2).join(' ').replace(/\r/g, '');
+        const text = isTraditionalChineseSubtitle
+          ? getTraditionalChineseConverter(targetLangFilesFiltered)(rawText)
+          : rawText;
 
-      // Try to find matching English block
-      const engBlock = englishBlocks[index];
-      let baseLang = '';
-      if (engBlock) {
-        const engLines = engBlock.trim().split('\n');
-        if (engLines.length >= 3) {
-          baseLang = engLines.slice(2).join(' ').replace(/\r/g, '');
+        // Try to find matching English block
+        const engBlock = englishBlocks[index];
+        let baseLang = '';
+        if (engBlock) {
+          const engLines = engBlock.trim().split('\n');
+          if (engLines.length >= 3) {
+            baseLang = engLines.slice(2).join(' ').replace(/\r/g, '');
+          }
         }
+
+        subtitles.push({
+          index,
+          start: time[0],
+          end: time[1],
+          targetLang: text,
+          baseLang, // ✅ aligned English text if exists
+        });
       }
+    });
 
-      subtitles.push({
-        index,
-        start: time[0],
-        end: time[1],
-        targetLang: text,
-        baseLang, // ✅ aligned English text if exists
-      });
-    }
-  });
-
-  const transcript = squashSubtitles(
-    subtitles,
-    language === chinese || language === japanese,
-  );
+  const transcript = sourceCues
+    ? sourceCues.flatMap((cue) => assemble({ cues: [cue] }))
+    : squashSubtitles(subtitles, language === chinese || language === japanese);
 
   if (videoDownloaded) {
     return {
       status: 200,
       body: {
+        ...(sourceCues ? { sourceCues } : {}),
         transcript,
         publicUrl,
         publicVideoUrl,
@@ -305,6 +345,7 @@ export async function runYoutubeDownload(
   return {
     status: 200,
     body: {
+      ...(sourceCues ? { sourceCues } : {}),
       transcript,
       publicUrl,
       publicVideoUrl: null,

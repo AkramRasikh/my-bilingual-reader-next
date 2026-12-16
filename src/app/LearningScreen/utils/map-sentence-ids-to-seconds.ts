@@ -21,8 +21,10 @@ export const mapSentenceIdsToSeconds = ({
     // End time is either the start of the next item, or the total duration
     const endTime = i < content.length - 1 ? content[i + 1].time : totalSeconds;
 
-    // Fill in all seconds from start to end with this item's ID
-    for (let second = startTime; second < endTime; second++) {
+    // Fill in every whole second from start to end with this item's ID.
+    // A fractional start owns the buckets from the next whole second, so
+    // 12.979 fills 13, 14, ... (bucket 12 stays with the line before).
+    for (let second = Math.ceil(startTime); second < endTime; second++) {
       result[second] = currentItem.id;
     }
   }

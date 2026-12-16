@@ -5,7 +5,7 @@ import {
 import { addContentLogic } from './uploadContentToFirebase';
 import { v4 as uuidv4 } from 'uuid';
 
-export async function POST(req) {
+export async function POST(req: Request) {
   try {
     const { url, title, language, publicAudioUrl, publicVideoUrl, transcript } =
       await req.json();
@@ -67,8 +67,13 @@ export async function POST(req) {
     );
   } catch (err) {
     console.error(err);
-    return new Response(JSON.stringify({ error: err.message }), {
-      status: 500,
-    });
+    return new Response(
+      JSON.stringify({
+        error: err instanceof Error ? err.message : String(err),
+      }),
+      {
+        status: 500,
+      },
+    );
   }
 }

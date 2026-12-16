@@ -1,3 +1,4 @@
+import PreciseReview from './PreciseReview';
 import clsx from 'clsx';
 import YouTubeUploadForm from './YoutubeUploadForm';
 import YoutubeUploadIframe from './YoutubeUploadIframe';
@@ -9,7 +10,7 @@ import YoutubeUploadFormatDialog from './YoutubeUploadFormatDialog';
 import YoutubeUploadRemoveSlashH from './YoutubeUploadRemoveSlashH';
 
 const YoutubeUploadContainer = () => {
-  const { videoTitleState, transcriptState, publicAudioUrlState } =
+  const { sourceCues, videoTitleState, transcriptState, publicAudioUrlState } =
     useYoutubeUpload();
 
   const hasTranscript = transcriptState?.length > 0;
@@ -31,13 +32,17 @@ const YoutubeUploadContainer = () => {
         <YouTubeUploadForm />
         {videoTitleState && <YoutubeUploadIframe />}
       </div>
-      {hasTranscript && (
-        <div className={clsx('w-lg', hasTranscript ? '' : 'mx-auto')}>
-          <YoutubeUploadTranscriptActions />
-          {publicAudioUrlState && <YoutubeUploadAudioEl />}
-          <YoutubeUploadRemoveSlashH />
-          <YoutubeUploadTranscript />
-        </div>
+      {sourceCues.length ? (
+        <PreciseReview key={transcriptState[0]?.id} />
+      ) : (
+        hasTranscript && (
+          <div className={clsx('w-lg', hasTranscript ? '' : 'mx-auto')}>
+            <YoutubeUploadTranscriptActions />
+            {publicAudioUrlState && <YoutubeUploadAudioEl />}
+            <YoutubeUploadRemoveSlashH />
+            <YoutubeUploadTranscript />
+          </div>
+        )
       )}
       <YoutubeUploadFormatDialog />
     </div>

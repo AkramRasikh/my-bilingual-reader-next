@@ -1,5 +1,6 @@
 import { SentenceMapItemTypes } from '@/app/types/content-types';
 import { OverlappingSnippetData } from '@/app/types/shared-types';
+import { getExactWindowFocus } from './precise-timing';
 
 export const getSecondsLoopedTranscriptData = ({
   formattedTranscriptState,
@@ -66,6 +67,7 @@ export const getSecondsLoopedTranscriptData = ({
         startPoint: Number(startPoint.toFixed(2)),
         sentenceSeconds,
         overlappedSeconds: filteredOverlappedSeconds,
+        ...getExactWindowFocus(item, loopStartTime, loopEndTime),
       });
     }
   });

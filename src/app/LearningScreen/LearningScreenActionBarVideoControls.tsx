@@ -27,6 +27,11 @@ const LearningScreenActionBarVideoControls = () => {
     setShowPlaybackCaptionsState,
     showWordHintsState,
     setShowWordHintsState,
+    isPreciseTiming,
+    karaokeWordsState,
+    setKaraokeWordsState,
+    breakdownOpenByDefaultState,
+    setBreakdownOpenByDefaultState,
   } = useLearningScreen();
 
   return (
@@ -47,6 +52,7 @@ const LearningScreenActionBarVideoControls = () => {
             data-testid='english-switch'
           />
         </div>
+
         <div className={toggleRowClass}>
           <Label data-testid='track-current-label' className={emojiClass}>
             🔎
@@ -122,6 +128,33 @@ const LearningScreenActionBarVideoControls = () => {
             onCheckedChange={setShowWordHintsState}
             data-testid='word-hints-switch'
             aria-label='Word hints'
+          />
+        </div>
+        {isPreciseTiming ? (
+          <div className={toggleRowClass}>
+            <Label data-testid='karaoke-words-label' className={emojiClass}>
+              🎤
+            </Label>
+            <Switch
+              checked={karaokeWordsState}
+              onCheckedChange={setKaraokeWordsState}
+              data-testid='karaoke-words-switch'
+              aria-label='Karaoke word highlighting'
+            />
+          </div>
+        ) : null}
+        <div className={toggleRowClass}>
+          <Label
+            data-testid='breakdown-open-by-default-label'
+            className={emojiClass}
+          >
+            📖
+          </Label>
+          <Switch
+            checked={breakdownOpenByDefaultState}
+            onCheckedChange={setBreakdownOpenByDefaultState}
+            data-testid='breakdown-open-by-default-switch'
+            aria-label='Open sentence breakdowns by default'
           />
         </div>
       </div>

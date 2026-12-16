@@ -69,6 +69,7 @@ export function ColoredPhraseBreakdown({
   wordsState,
   onSavePiece,
   sentenceId,
+  activeIndex = -1,
 }: {
   pieces: BreakdownPiece[];
   languageSelectedState: string;
@@ -83,8 +84,12 @@ export function ColoredPhraseBreakdown({
     meaning: string,
   ) => void;
   sentenceId?: string;
+  /** Karaoke: the vocab index being spoken; its Chinese is tinted. */
+  activeIndex?: number;
 }) {
   const addSpace = !isTrimmedLang(languageSelectedState as LanguageEnum);
+  const activeClass = (index: number) =>
+    index === activeIndex ? 'rounded-sm bg-sky-400/45' : undefined;
   const pinyinPieces =
     languageSelectedState === chinese
       ? pieces.map((piece) =>
@@ -113,6 +118,8 @@ export function ColoredPhraseBreakdown({
               <span
                 key={`${piece.surfaceForm}-${piece.index}`}
                 style={{ color }}
+                className={activeClass(piece.index)}
+                data-active={piece.index === activeIndex ? 'on' : undefined}
               >
                 {piece.surfaceForm}
                 {addSpace ? '\u00A0' : ''}
@@ -124,7 +131,8 @@ export function ColoredPhraseBreakdown({
           return (
             <span
               key={`${piece.surfaceForm}-${piece.index}`}
-              className='pointer-events-auto'
+              className={`pointer-events-auto ${activeClass(piece.index) ?? ''}`}
+              data-active={piece.index === activeIndex ? 'on' : undefined}
             >
               {saved ? (
                 <SentenceBreakdownTargetLangWord

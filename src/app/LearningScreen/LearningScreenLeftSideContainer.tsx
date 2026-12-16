@@ -40,11 +40,14 @@ const LearningScreenLeftSideContainer = ({
     isBreakingDownSentenceArrState,
     handleSaveWord,
     handleDeleteWordDataProvider,
+    mediaUrlOverride,
   } = useLearningScreen();
   const { languageSelectedState } = useFetchData();
 
   const generalTopic = selectedContentState?.title;
-  const videoUrl = getCloudflareVideoURL(generalTopic, languageSelectedState);
+  const videoUrl =
+    mediaUrlOverride ??
+    getCloudflareVideoURL(generalTopic, languageSelectedState);
 
   useCheckVideoIsWorking(ref, setErrorVideoState);
 

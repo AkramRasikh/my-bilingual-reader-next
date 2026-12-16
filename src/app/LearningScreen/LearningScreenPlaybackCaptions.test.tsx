@@ -32,7 +32,9 @@ function captionLearningScreen() {
     formattedTranscriptState: [],
     onlyShowEngState: true,
     isBreakingDownSentenceArrState: [],
-    playbackCaptionBreakdownId: 'sentence-1',
+    // Breakdowns open by default; an id here would mean "closed by the person".
+    breakdownOpenByDefaultState: true,
+    playbackCaptionBreakdownId: null,
     handleSaveWord: mockCaptionSaveWord,
     selectedContentTitleState: 'My video',
   };

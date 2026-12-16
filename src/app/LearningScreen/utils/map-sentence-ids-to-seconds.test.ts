@@ -139,3 +139,17 @@ describe('mapSentenceIdsToSeconds', () => {
     expect(mapSentenceIdsToSeconds({ content, duration: Infinity })).toEqual([]);
   });
 });
+
+describe('mapSentenceIdsToSeconds with fractional starts', () => {
+  it('fills whole-second buckets only', () => {
+    const result = mapSentenceIdsToSeconds({
+      content: [
+        { id: 'a', time: 0.4 },
+        { id: 'b', time: 2.5 },
+      ],
+      duration: 5,
+    });
+    expect(Object.keys(result).every((key) => /^\d+$/.test(key))).toBe(true);
+    expect(result.slice(0, 5)).toEqual([undefined, 'a', 'a', 'b', 'b']);
+  });
+});

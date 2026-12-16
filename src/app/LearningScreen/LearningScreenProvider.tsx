@@ -66,9 +66,17 @@ import {
   useSentenceSnippets,
 } from './sentence-snippets/useSentenceSnippets';
 import { filterWordsForCustomSnippetReview } from './hooks/useComprehensiveReviewModeData';
+import {
+  findActiveLineId,
+  findAnchorLineId,
+  hasPreciseTiming,
+} from './utils/precise-timing';
+import { usePreciseBoundaryClock } from './hooks/usePreciseBoundaryClock';
 
 type LearningScreenProviderProps = React.PropsWithChildren<{
   selectedContentStateMemoized: ContentTypes & { contentIndex: number };
+  /** Plays this media instead of the content's Cloudflare video (fixtures). */
+  mediaUrl?: string;
 }>;
 
 type OverlappingTextTypes = {
@@ -260,6 +268,18 @@ export interface LearningScreenContextTypes {
     params: UpdateWordDataProviderCallTypes,
   ) => Promise<unknown>;
   languageSelectedState: LanguageEnum;
+  /** Media URL replacing the content's Cloudflare video, if any. */
+  mediaUrlOverride?: string;
+  /** Lines carry exact endTime values: select lines and words by interval. */
+  isPreciseTiming: boolean;
+  /** Karaoke: highlight each caption word while it is spoken (exact timing). */
+  karaokeWordsState: boolean;
+  setKaraokeWordsState: React.Dispatch<React.SetStateAction<boolean>>;
+  /** Captions show each broken-down sentence's breakdown without asking. */
+  breakdownOpenByDefaultState: boolean;
+  setBreakdownOpenByDefaultState: React.Dispatch<
+    React.SetStateAction<boolean>
+  >;
   /** Custom sentence snippets (YouTube): clips, focus and handlers. */
   sentenceSnippets: SentenceSnippetsApi;
   /** This content's sentence snippet records (origin: 'sentence'). */
@@ -288,6 +308,7 @@ export const LearningScreenContext =
 
 export const LearningScreenProvider = ({
   selectedContentStateMemoized,
+  mediaUrl,
   children,
 }: LearningScreenProviderProps) => {
   const ref = useRef<HTMLVideoElement | HTMLAudioElement>(null);
@@ -306,6 +327,9 @@ export const LearningScreenProvider = ({
     useState(true);
   const showPlaybackCaptionsState = playbackCaptionsEnabled && !isInReviewMode;
   const [showWordHintsState, setShowWordHintsState] = useState(true);
+  const [karaokeWordsState, setKaraokeWordsState] = useState(true);
+  const [breakdownOpenByDefaultState, setBreakdownOpenByDefaultState] =
+    useState(true);
   const [playbackCaptionBreakdownId, setPlaybackCaptionBreakdownId] = useState<
     string | null
   >(null);
@@ -769,8 +793,18 @@ export const LearningScreenProvider = ({
     mediaDuration,
   });
 
-  const masterPlay =
-    currentTime && loopSecondsState.length > 0
+  const isPreciseTiming = useMemo(() => hasPreciseTiming(content), [content]);
+
+  // Exact intervals: '' in a silence gap, and only loop lines while looping.
+  const preciseLineId = (lineId: string) =>
+    loopTranscriptState.length > 0 &&
+    !loopTranscriptState.some((item) => item.id === lineId)
+      ? ''
+      : lineId;
+
+  const masterPlay = isPreciseTiming
+    ? preciseLineId(findActiveLineId(content, currentTime))
+    : currentTime && loopSecondsState.length > 0
       ? loopSecondsState[Math.floor(currentTime)]
       : secondsStateMemoized.length > 0
         ? secondsStateMemoized[Math.floor(currentTime)]
@@ -780,13 +814,47 @@ export const LearningScreenProvider = ({
     ? sentenceMapMemoized[masterPlay]
     : null;
 
+  // Next/previous/replay still need a current line inside a silence gap:
+  // there, the line that just ended.
+  const navigationSentence = isPreciseTiming
+    ? (sentenceMapMemoized[findAnchorLineId(content, currentTime)] ?? null)
+    : masterPlayComprehensive;
+
+  // The transcript loop restarts when playback leaves the looped lines. With
+  // exact timing a gap between looped lines is still inside the loop; the
+  // loop ends exactly at the last looped line's endTime.
+  const loopPositionId = (() => {
+    if (!isPreciseTiming) return masterPlay;
+    const anchorId = findAnchorLineId(content, currentTime);
+    const lastLoopLine = loopTranscriptState[loopTranscriptState.length - 1];
+    const lastLoopEnd = lastLoopLine
+      ? sentenceMapMemoized[lastLoopLine.id]?.endTime
+      : undefined;
+    if (
+      lastLoopLine?.id === anchorId &&
+      isNumber(lastLoopEnd) &&
+      currentTime >= lastLoopEnd
+    ) {
+      return '';
+    }
+    return anchorId;
+  })();
+
+  usePreciseBoundaryClock({
+    ref,
+    content,
+    enabled: isPreciseTiming,
+    isPlaying: isVideoPlaying,
+    setCurrentTime,
+  });
+
   useManageLoopInit({
     ref,
     threeSecondLoopState,
     contractThreeSecondLoopState,
     loopTranscriptState,
     setContractThreeSecondLoopState,
-    masterPlay,
+    masterPlay: loopPositionId,
     rangeLoopState,
   });
 
@@ -828,7 +896,7 @@ export const LearningScreenProvider = ({
     ref,
     setCurrentTime,
     setMediaDuration,
-    masterPlayComprehensive,
+    masterPlayComprehensive: navigationSentence,
     mediaDuration,
     loopTranscriptState,
     setLoopTranscriptState,
@@ -1537,6 +1605,12 @@ export const LearningScreenProvider = ({
         setSnippetRepsState,
         snippetRepsState,
         languageSelectedState,
+        mediaUrlOverride: mediaUrl,
+        isPreciseTiming,
+        karaokeWordsState,
+        setKaraokeWordsState,
+        breakdownOpenByDefaultState,
+        setBreakdownOpenByDefaultState,
         sentenceSnippets,
         sentenceSnippetRecords,
         rangeLoopState,
