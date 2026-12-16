@@ -1,4 +1,20 @@
+import { localAnalysis } from './local';
 export async function POST(req: Request) {
+  if (req.headers.get('content-type') !== 'application/json')
+    return new Response(null, { status: 415 });
+  const body = await req.json();
+  if (body?.language !== 'chinese') return new Response(null, { status: 400 });
+  const directory = process.env.TRANSCRIPT_FUNCTIONS_DIR;
+  if (directory && process.env.NODE_ENV === 'development') {
+    const host = req.headers.get('host') ?? '';
+    const origin = req.headers.get('origin');
+    if (
+      !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host) ||
+      (origin && origin !== 'http://' + host && origin !== 'https://' + host)
+    )
+      return new Response(null, { status: 403 });
+    return localAnalysis(directory, body, req.signal);
+  }
   const { TRANSCRIPT_BATCH_URL: url, TRANSCRIPT_BATCH_KEY: key } = process.env;
   if (!url || !key)
     return Response.json(
@@ -7,10 +23,6 @@ export async function POST(req: Request) {
       },
       { status: 503 },
     );
-  if (req.headers.get('content-type') !== 'application/json')
-    return new Response(null, { status: 415 });
-  const body = await req.json();
-  if (body?.language !== 'chinese') return new Response(null, { status: 400 });
   const response = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-transcript-key': key },

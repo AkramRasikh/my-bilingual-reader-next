@@ -10,15 +10,20 @@ python3.12 -m venv ~/.venvs/reader-alignment
 ```
 
 Set ALIGNMENT_PYTHON in .env.local to the absolute path to that Python executable.
-Set TRANSCRIPT_BATCH_URL to the analyseTranscriptBatch Firebase HTTP function URL
+For localhost development, set TRANSCRIPT_FUNCTIONS_DIR to the absolute path of
+firebase-google-translate/functions with dependencies installed and model credentials
+in its .env. The reader launches the analysis module directly. No emulator, deployment,
+batch URL or batch key is required. The model calls still use external APIs.
+
+Alternatively, set TRANSCRIPT_BATCH_URL to the analyseTranscriptBatch Firebase HTTP function URL
 and TRANSCRIPT_BATCH_KEY to the same private random value configured in Functions.
 Restart Next.js after changing configuration. Keep the Next server local.
 Leave NEXT_PUBLIC_ENABLE_PRECISE_PUBLISH unset until the reader supports intervals.
 
 Choose Chinese and enable precise processing before downloading. Choose Process / resume.
 Audio stays local during analysis. Text, cue identifiers, context and pause hints go to
-Firebase and the existing model provider, including its configured fallback.
-Without Python, the analysis uses estimated cue timings. Without Firebase configuration,
+the analysis module and the existing model provider, including its configured fallback.
+Without Python, the analysis uses estimated cue timings. Without analysis configuration,
 the source transcript and completed alignment remain available for export.
 
 The browser stores drafts by YouTube URL and local audio path. Reopening the same download
