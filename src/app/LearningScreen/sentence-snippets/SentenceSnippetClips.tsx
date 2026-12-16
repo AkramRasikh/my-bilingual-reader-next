@@ -26,7 +26,7 @@ const toPercent = (time: number, start: number, end: number) => {
 };
 
 /** Media time, refreshed every frame while something on screen moves. */
-const useLiveMediaTime = (
+export const useLiveMediaTime = (
   ref: React.RefObject<HTMLVideoElement | HTMLAudioElement | null>,
   active: boolean,
   fallback: number,

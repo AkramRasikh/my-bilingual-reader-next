@@ -13,6 +13,8 @@ import { Snippet } from '@/app/types/content-types';
 import useLearningScreen from '../useLearningScreen';
 import CustomSnippetReviewText from './CustomSnippetReviewText';
 import { sentenceSnippetGamepadBridge } from './sentence-snippet-gamepad-bridge';
+import ReviewProgressBar from '../ReviewProgressBar';
+import { useCustomSnippetProgress } from './useCustomSnippetProgress';
 
 /**
  * A custom snippet under review in the side panel. The button (or B on the
@@ -36,6 +38,11 @@ const CustomSnippetReviewCard = ({
 
   const isLoopingThis = rangeLoopState?.clipId === snippet.id;
   const isPlayingThis = isLoopingThis && isVideoPlaying;
+  // Only the current review item (or the one looping) follows the media live.
+  const progress = useCustomSnippetProgress(
+    snippet,
+    isReadyForQuickReview || isLoopingThis,
+  );
 
   const handleToggleLoop = () => {
     if (isPlayingThis) {
@@ -83,10 +90,19 @@ const CustomSnippetReviewCard = ({
     <div
       data-testid={`custom-snippet-review-card-${snippet.id}`}
       className={clsx(
-        'flex min-w-0 flex-col items-center gap-1 rounded-lg border p-2',
-        isReadyForQuickReview && 'border-amber-400',
+        // Same amber border as a reviewed sentence row.
+        'relative flex min-w-0 flex-col items-center gap-1 overflow-hidden rounded-lg border-2 border-amber-500 p-2',
+        isReadyForQuickReview && 'ring-2 ring-amber-300',
       )}
     >
+      {progress ? (
+        <ReviewProgressBar
+          progress={progress.progress}
+          phase={progress.phase}
+          testId={`custom-snippet-review-progress-${snippet.id}`}
+          label='Custom snippet playback progress'
+        />
+      ) : null}
       <div className='flex w-full items-start gap-2'>
         <Button
           variant='ghost'

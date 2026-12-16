@@ -22,6 +22,8 @@ import { SentenceBreakdownOverlayBrick } from './SentenceBreakdownOverlayBrick';
 import ReviewSentenceOverlayText from './ReviewSentenceOverlayText';
 import SentenceSnippetClips from './sentence-snippets/SentenceSnippetClips';
 import CustomSnippetReviewText from './sentence-snippets/CustomSnippetReviewText';
+import { useCustomSnippetProgress } from './sentence-snippets/useCustomSnippetProgress';
+import ReviewProgressBar from './ReviewProgressBar';
 import { findBrokenDownSentenceMeaning, findSavedWordBreakdown, findWordContextSentence, splitSentenceAroundPhrase } from './find-breakdown-pieces-for-phrase';
 import {
   studiedWordContainsAnotherSavedWord,
@@ -91,8 +93,10 @@ function ReviewOverlayPanel({
   busy = false,
   breakingDown = false,
   captionLiftPercent = 0,
+  progressBarProps,
 }: {
   children: React.ReactNode;
+  progressBarProps?: { testId: string; label: string };
   timeRangePhase?: ReviewTimeRangePhase | null;
   expanded?: boolean;
   progress?: number | null;
@@ -108,9 +112,6 @@ function ReviewOverlayPanel({
     : 'text-sm font-medium break-words text-white';
 
   const showProgress = progress != null && Number.isFinite(progress);
-  const progressPercent = showProgress
-    ? Math.min(100, Math.max(0, progress * 100))
-    : 0;
 
   const containerClassName = expanded
     ? 'pointer-events-auto relative mx-auto flex max-h-[50%] w-fit max-w-[calc(100%-1rem)] flex-col items-center overflow-y-auto'
@@ -145,21 +146,11 @@ function ReviewOverlayPanel({
         ) : null}
         {breakingDown ? <SentenceBreakdownOverlayBrick /> : null}
         {showProgress && (
-          <div
-            className={`pointer-events-none absolute inset-x-0 top-0 h-1 ${timeRangePhase === 'beyond' ? 'bg-green-200' : 'bg-amber-200'}`}
-            data-testid='learning-screen-review-sentence-progress'
-            role='progressbar'
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(progressPercent)}
-            aria-label='Sentence playback progress'
-          >
-            <div
-              className={`h-full ${timeRangePhase === 'beyond' ? 'bg-green-500' : 'bg-amber-600'}`}
-              data-testid='learning-screen-review-sentence-progress-fill'
-              style={{ width: `${progressPercent}%` }}
-            />
-          </div>
+          <ReviewProgressBar
+            progress={progress}
+            phase={timeRangePhase}
+            {...progressBarProps}
+          />
         )}
         {expanded ? (
           children
@@ -530,6 +521,16 @@ const LearningScreenReviewContentOnScreen = ({
     return () => cancelAnimationFrame(frameId);
   }, [firstWordInReviewDisplay]);
 
+  const firstCustomSnippetInReview = isInReviewMode
+    ? postCustomSnippetsMemoized?.find(
+        (snippet) => snippet.id === firstElIdInReview,
+      )
+    : undefined;
+  const customSnippetProgress = useCustomSnippetProgress(
+    firstCustomSnippetInReview,
+    Boolean(firstCustomSnippetInReview),
+  );
+
   if (!isInReviewMode) {
     // Outside review mode, show the playing sentence's custom snippets (and a
     // running L1+R2 hold) on the video when the side panel is closed.
@@ -551,10 +552,6 @@ const LearningScreenReviewContentOnScreen = ({
       </ReviewOverlayPanel>
     );
   }
-
-  const firstCustomSnippetInReview = postCustomSnippetsMemoized?.find(
-    (snippet) => snippet.id === firstElIdInReview,
-  );
 
   const snippetBreakingDown = playingReviewedSnippet
     ? snippetBreakdownIsRunning(
@@ -633,6 +630,12 @@ const LearningScreenReviewContentOnScreen = ({
         liftForCaptions={showPlaybackCaptionsState}
         busy={reviewWaitId === firstCustomSnippetInReview.id}
         captionLiftPercent={captionLiftPercent}
+        progress={customSnippetProgress?.progress ?? null}
+        timeRangePhase={customSnippetProgress?.phase ?? null}
+        progressBarProps={{
+          testId: 'custom-snippet-review-progress',
+          label: 'Custom snippet playback progress',
+        }}
       >
         <CustomSnippetReviewText
           snippet={firstCustomSnippetInReview}
