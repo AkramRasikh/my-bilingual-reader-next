@@ -143,27 +143,3 @@ export const findAnchorWordIndex = (words: TimedWord[], time: number) => {
   });
   return anchor;
 };
-
-const HINT_STOPWORDS = new Set(
-  'a an the to of and or is are am be as in on at for with by it this that sth sb someone something particle'.split(' '),
-);
-
-/**
- * The translation words that match a word's English meaning, as character
- * ranges. A word matches a meaning word when they are equal, or when the
- * shorter (4+ letters) starts the longer: "think" matches "thinking", not
- * "thing".
- */
-export const matchEnglishWords = (translation: string, meaning: string) => {
-  const keys = (meaning.replace(/\([^)]*\)/g, ' ').toLowerCase().match(/[a-z']+/g) ?? [])
-    .filter((key) => !HINT_STOPWORDS.has(key));
-  const matches = (token: string) =>
-    keys.some((key) => {
-      if (token === key) return true;
-      const [short, long] = token.length < key.length ? [token, key] : [key, token];
-      return short.length >= 4 && long.startsWith(short);
-    });
-  return [...translation.matchAll(/[A-Za-z']+/g)]
-    .filter((found) => matches(found[0].toLowerCase()))
-    .map((found) => ({ start: found.index!, end: found.index! + found[0].length }));
-};

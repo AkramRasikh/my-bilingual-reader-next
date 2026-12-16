@@ -4,7 +4,6 @@ import {
   findAnchorLineId,
   getExactWindowFocus,
   findAnchorWordIndex,
-  matchEnglishWords,
   hasPreciseTiming,
   splitTextByWords,
 } from './precise-timing';
@@ -111,20 +110,5 @@ describe('brick word hint window', () => {
     expect(findAnchorWordIndex(words, 1.25)).toBe(0);
     expect(findAnchorWordIndex(words, 1.6)).toBe(2);
     expect(findAnchorWordIndex([{}], 1)).toBe(-1);
-  });
-});
-
-describe('English karaoke helpers', () => {
-  it('matches meaning words in the translation', () => {
-    const t = "Chen Yanda, you're really narrow-minded";
-    const words = (meaning: string) =>
-      matchEnglishWords(t, meaning).map(({ start, end }) => t.slice(start, end));
-    expect(words('narrow-minded; petty')).toEqual(['narrow', 'minded']);
-    expect(words('Chen Yanda (a personal name)')).toEqual(['Chen', 'Yanda']);
-    expect(words('sentence-final particle')).toEqual([]);
-    const u = 'thinking about this kind of unimportant thing';
-    expect(
-      matchEnglishWords(u, 'to think about').map(({ start, end }) => u.slice(start, end)),
-    ).toEqual(['thinking', 'about']);
   });
 });

@@ -27,10 +27,11 @@ import {
 import { SentenceBreakdownOverlayBrick } from './SentenceBreakdownOverlayBrick';
 import { playbackCaptionBottom } from './captionLift';
 import useLearningScreen from './useLearningScreen';
-import TimedVocabText, { WordHintRow } from './TimedVocabText';
+import TimedVocabText, { useActiveTimedWord } from './TimedVocabText';
 import { hasTimedWords } from './utils/precise-timing';
 
 type CaptionMediaRef = RefObject<HTMLVideoElement | HTMLAudioElement | null>;
+const NO_VOCAB: NonNullable<PlaybackCaptionSentence['vocab']> = [];
 
 export type PlaybackCaptionSentence = {
   id?: string;
@@ -75,6 +76,7 @@ function captionEnglish(sentence: PlaybackCaptionSentence) {
 }
 
 const CAPTION_MOVE_MS = 450;
+
 
 type CaptionBox = {
   left: number;
@@ -134,15 +136,12 @@ function CaptionLine({
   onSaveWord,
   originalContext,
   timedVocabMediaRef,
-  wordHintMediaRef,
 }: {
   sentence: PlaybackCaptionSentence;
   showEnglish: boolean;
   testId: string;
   /** With exact timing, highlight vocab by time/endTime against this media. */
   timedVocabMediaRef?: CaptionMediaRef;
-  /** Brick word hint: meanings of the words around the spoken one. */
-  wordHintMediaRef?: CaptionMediaRef;
   breakingDown?: boolean;
   reviewed?: boolean;
   showBreakdown?: boolean;
@@ -159,6 +158,14 @@ function CaptionLine({
   const hasBreakdown = Boolean(sentence.sentenceStructure);
   const pieces = showBreakdown ? captionBreakdownPieces(sentence) : [];
   const wordMeanings = pieces.filter((piece) => piece.meaning);
+  // Karaoke on the breakdown: the spoken piece's Chinese is tinted (the
+  // colours link it to its pinyin and English).
+  const activePieceIndex = useActiveTimedWord(
+    pieces.length > 0 && hasTimedWords(sentence.vocab)
+      ? timedVocabMediaRef
+      : undefined,
+    sentence.vocab ?? NO_VOCAB,
+  );
   const onSavePiece = breakdownPieceSaveHandler({
     onSaveWord,
     sentenceId: sentence.id,
@@ -285,6 +292,7 @@ function CaptionLine({
           wordsState={wordsState}
           onSavePiece={onSavePiece}
           sentenceId={sentence.id}
+          activeIndex={activePieceIndex}
         />
       ) : (
         <>
@@ -342,15 +350,6 @@ function CaptionLine({
           : null}
         </>
       )}
-      {wordHintMediaRef && hasTimedWords(sentence.vocab) ? (
-        <WordHintRow
-          words={sentence.vocab ?? []}
-          text={sentence.targetLang}
-          translation={sentence.baseLang}
-          mediaRef={wordHintMediaRef}
-          testId={`${testId}-word-hints`}
-        />
-      ) : null}
       {wordMeanings.length > 0 ? (
         <p
           data-testid={`${testId}-word-meanings`}
@@ -391,7 +390,6 @@ export function PlaybackCaptionStack({
   originalContext,
   liftPercent = 0,
   timedVocabMediaRef,
-  wordHintMediaRef,
 }: {
   previous: PlaybackCaptionSentence | null;
   current: PlaybackCaptionSentence | null;
@@ -405,7 +403,6 @@ export function PlaybackCaptionStack({
   originalContext?: string;
   liftPercent?: number;
   timedVocabMediaRef?: CaptionMediaRef;
-  wordHintMediaRef?: CaptionMediaRef;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const boxesRef = useRef(new Map<string, CaptionBox>());
@@ -479,7 +476,6 @@ export function PlaybackCaptionStack({
         onSaveWord={onSaveWord}
         originalContext={originalContext}
         timedVocabMediaRef={timedVocabMediaRef}
-        wordHintMediaRef={wordHintMediaRef}
       />
     </div>
   );
@@ -501,7 +497,7 @@ const LearningScreenPlaybackCaptions = ({
     selectedContentTitleState,
     isPreciseTiming,
     karaokeWordsState,
-    brickWordHintState,
+    breakdownOpenByDefaultState,
     ref,
   } = useLearningScreen();
   const { languageSelectedState, wordsState } = useFetchData();
@@ -526,8 +522,11 @@ const LearningScreenPlaybackCaptions = ({
           isBreakingDownSentenceArrState.includes(masterPlayComprehensive.id),
       )}
       reviewed={Boolean(masterPlayComprehensive?.reviewData?.due)}
+      // With breakdowns open by default, the breakdown action flips a
+      // sentence closed (and open again) instead of open.
       showBreakdown={
-        playbackCaptionBreakdownId === masterPlayComprehensive?.id &&
+        (playbackCaptionBreakdownId === masterPlayComprehensive?.id) !==
+          Boolean(breakdownOpenByDefaultState) &&
         Boolean(masterPlayComprehensive?.sentenceStructure)
       }
       languageSelectedState={languageSelectedState}
@@ -537,9 +536,6 @@ const LearningScreenPlaybackCaptions = ({
       liftPercent={captionLiftPercent}
       timedVocabMediaRef={
         isPreciseTiming && karaokeWordsState ? ref : undefined
-      }
-      wordHintMediaRef={
-        isPreciseTiming && brickWordHintState ? ref : undefined
       }
     />
   );

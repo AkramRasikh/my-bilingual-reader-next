@@ -275,9 +275,11 @@ export interface LearningScreenContextTypes {
   /** Karaoke: highlight each caption word while it is spoken (exact timing). */
   karaokeWordsState: boolean;
   setKaraokeWordsState: React.Dispatch<React.SetStateAction<boolean>>;
-  /** POC: English meanings of the words around the spoken one. */
-  brickWordHintState: boolean;
-  setBrickWordHintState: React.Dispatch<React.SetStateAction<boolean>>;
+  /** Captions show each broken-down sentence's breakdown without asking. */
+  breakdownOpenByDefaultState: boolean;
+  setBreakdownOpenByDefaultState: React.Dispatch<
+    React.SetStateAction<boolean>
+  >;
   /** Custom sentence snippets (YouTube): clips, focus and handlers. */
   sentenceSnippets: SentenceSnippetsApi;
   /** This content's sentence snippet records (origin: 'sentence'). */
@@ -326,7 +328,8 @@ export const LearningScreenProvider = ({
   const showPlaybackCaptionsState = playbackCaptionsEnabled && !isInReviewMode;
   const [showWordHintsState, setShowWordHintsState] = useState(true);
   const [karaokeWordsState, setKaraokeWordsState] = useState(true);
-  const [brickWordHintState, setBrickWordHintState] = useState(false);
+  const [breakdownOpenByDefaultState, setBreakdownOpenByDefaultState] =
+    useState(true);
   const [playbackCaptionBreakdownId, setPlaybackCaptionBreakdownId] = useState<
     string | null
   >(null);
@@ -1606,8 +1609,8 @@ export const LearningScreenProvider = ({
         isPreciseTiming,
         karaokeWordsState,
         setKaraokeWordsState,
-        brickWordHintState,
-        setBrickWordHintState,
+        breakdownOpenByDefaultState,
+        setBreakdownOpenByDefaultState,
         sentenceSnippets,
         sentenceSnippetRecords,
         rangeLoopState,
