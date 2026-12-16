@@ -200,14 +200,35 @@ export async function runYoutubeDownload(
   const videoOutputPath = path.join(youtubeVideoPath, `${baseName}.%(ext)s`);
 
   let videoDownloaded = false;
+  let audioDownloaded = false;
   try {
-    await downloadYoutubeAudio({ outTemplate: audioOutputPath, url });
-    videoDownloaded = await downloadYoutubeVideo({
-      outTemplate: videoOutputPath,
+    await downloadYoutubeAudio({
+      outTemplate: audioOutputPath,
       url,
+      automaticClient: language === chinese,
     });
+    audioDownloaded = true;
   } catch (error) {
+    if (language === chinese) {
+      const detail =
+        error instanceof Error
+          ? error.message.split('\n').find((line) => line.startsWith('ERROR:'))
+          : undefined;
+      return {
+        status: 502,
+        body: { error: detail ?? 'Unable to download YouTube audio.' },
+      };
+    }
     console.log('## failed to get audio ', error);
+  }
+  try {
+    if (audioDownloaded)
+      videoDownloaded = await downloadYoutubeVideo({
+        outTemplate: videoOutputPath,
+        url,
+      });
+  } catch (error) {
+    console.log('## failed to get video ', error);
   }
 
   const file = findDownloadedFile(youtubeAudioPath, baseName);
