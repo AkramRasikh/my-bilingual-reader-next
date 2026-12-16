@@ -20,7 +20,6 @@ type TimedVocabWord = {
 export const useActiveTimedWord = (
   mediaRef: RefObject<HTMLVideoElement | HTMLAudioElement | null> | undefined,
   words: TimedVocabWord[],
-  pick: (words: TimedVocabWord[], time: number) => number = findActiveWordIndex,
 ) => {
   const [activeIndex, setActiveIndex] = useState(-1);
 
@@ -29,7 +28,7 @@ export const useActiveTimedWord = (
     if (!media) return;
     let frame = 0;
     const sample = () =>
-      setActiveIndex(pick(words, media.currentTime));
+      setActiveIndex(findActiveWordIndex(words, media.currentTime));
     const loop = () => {
       sample();
       if (!media.paused) frame = requestAnimationFrame(loop);
@@ -48,7 +47,7 @@ export const useActiveTimedWord = (
       media.removeEventListener('seeked', sample);
       media.removeEventListener('pause', sample);
     };
-  }, [mediaRef, words, pick]);
+  }, [mediaRef, words]);
 
   return activeIndex;
 };

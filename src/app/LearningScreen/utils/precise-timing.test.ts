@@ -3,7 +3,6 @@ import {
   findActiveWordIndex,
   findAnchorLineId,
   getExactWindowFocus,
-  findAnchorWordIndex,
   hasPreciseTiming,
   splitTextByWords,
 } from './precise-timing';
@@ -95,20 +94,5 @@ describe('getExactWindowFocus', () => {
 
   it('leaves untimed lines to the percentage guess', () => {
     expect(getExactWindowFocus({ targetLang: 'x' }, 0, 3)).toEqual({});
-  });
-});
-
-describe('brick word hint window', () => {
-  const words = [
-    { time: 1, endTime: 1.2 },
-    { time: 1.3, endTime: 1.5 },
-    { time: 1.5, endTime: 1.8 },
-  ];
-
-  it('anchors on the last started word, through pauses', () => {
-    expect(findAnchorWordIndex(words, 0.5)).toBe(0);
-    expect(findAnchorWordIndex(words, 1.25)).toBe(0);
-    expect(findAnchorWordIndex(words, 1.6)).toBe(2);
-    expect(findAnchorWordIndex([{}], 1)).toBe(-1);
   });
 });

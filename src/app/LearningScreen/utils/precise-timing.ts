@@ -130,16 +130,3 @@ export const getExactWindowFocus = (
     exactFocus: startIndex === -1 ? null : { startIndex, endIndex },
   };
 };
-
-/**
- * Index of the word last started at `time` (so a pause between words keeps
- * the previous word), 0 before the first word, -1 when no word is timed.
- */
-export const findAnchorWordIndex = (words: TimedWord[], time: number) => {
-  let anchor = -1;
-  words.forEach((word, index) => {
-    if (typeof word.time !== 'number') return;
-    if (anchor === -1 || word.time <= time) anchor = index;
-  });
-  return anchor;
-};
