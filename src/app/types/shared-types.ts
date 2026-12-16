@@ -17,4 +17,10 @@ export interface OverlappingSnippetData {
   overlappedSeconds?: number[];
   sentenceSeconds?: number[];
   vocab: Vocab[];
+  /**
+   * Lines with word timings only: the characters of the words wholly inside
+   * the window (null when no whole word is inside). Replaces the
+   * percentage-based guess of the focus.
+   */
+  exactFocus?: { startIndex: number; endIndex: number } | null;
 }

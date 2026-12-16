@@ -2,6 +2,7 @@ import {
   findActiveLineId,
   findActiveWordIndex,
   findAnchorLineId,
+  getExactWindowFocus,
   hasPreciseTiming,
   splitTextByWords,
 } from './precise-timing';
@@ -67,5 +68,31 @@ describe('precise timing', () => {
       { text: '阿达', wordIndex: 2 },
       { text: '!', wordIndex: null },
     ]);
+  });
+});
+
+describe('getExactWindowFocus', () => {
+  const line = {
+    targetLang: '大家好我是阿达',
+    vocab: [
+      { surfaceForm: '大家好', time: 12.979, endTime: 13.279 },
+      { surfaceForm: '我', time: 13.279, endTime: 13.388 },
+      { surfaceForm: '是', time: 13.388, endTime: 13.496 },
+      { surfaceForm: '阿达', time: 13.496, endTime: 13.713 },
+    ],
+  };
+
+  it('returns the words wholly inside the window', () => {
+    expect(getExactWindowFocus(line, 13.2, 13.5)).toEqual({
+      exactFocus: { startIndex: 3, endIndex: 5 },
+    });
+  });
+
+  it('returns null when no whole word fits', () => {
+    expect(getExactWindowFocus(line, 13.3, 13.35)).toEqual({ exactFocus: null });
+  });
+
+  it('leaves untimed lines to the percentage guess', () => {
+    expect(getExactWindowFocus({ targetLang: 'x' }, 0, 3)).toEqual({});
   });
 });

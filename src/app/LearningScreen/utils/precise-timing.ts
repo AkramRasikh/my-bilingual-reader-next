@@ -96,3 +96,37 @@ export const splitTextByWords = (
   if (cursor < text.length) runs.push({ text: text.slice(cursor), wordIndex: null });
   return runs;
 };
+
+/**
+ * For a line with word timings, the character range of the words wholly
+ * inside [windowStart, windowEnd]: `{ exactFocus }`, null when none is. Lines
+ * without word timings return {} (the percentage guess still applies).
+ */
+export const getExactWindowFocus = (
+  line: { targetLang: string; vocab?: (TimedWord & { surfaceForm?: string })[] },
+  windowStart: number,
+  windowEnd: number,
+): { exactFocus?: { startIndex: number; endIndex: number } | null } => {
+  if (!hasTimedWords(line.vocab)) return {};
+  const words = line.vocab ?? [];
+  let cursor = 0;
+  let startIndex = -1;
+  let endIndex = -1;
+  for (const run of splitTextByWords(line.targetLang, words)) {
+    const runStart = cursor;
+    cursor += run.text.length;
+    if (run.wordIndex === null) continue;
+    const word = words[run.wordIndex];
+    const inside =
+      typeof word.time === 'number' &&
+      typeof word.endTime === 'number' &&
+      word.time >= windowStart &&
+      word.endTime <= windowEnd;
+    if (!inside) continue;
+    if (startIndex === -1) startIndex = runStart;
+    endIndex = cursor;
+  }
+  return {
+    exactFocus: startIndex === -1 ? null : { startIndex, endIndex },
+  };
+};

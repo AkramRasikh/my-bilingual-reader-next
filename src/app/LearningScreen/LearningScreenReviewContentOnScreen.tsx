@@ -155,7 +155,7 @@ function ReviewOverlayPanel({
         {expanded ? (
           children
         ) : (
-          <p className={`text-center ${textClassName}`}>{children}</p>
+          <div className={`text-center ${textClassName}`}>{children}</div>
         )}
       </div>
     </div>

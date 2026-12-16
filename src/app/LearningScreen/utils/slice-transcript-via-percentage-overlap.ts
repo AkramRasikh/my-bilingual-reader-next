@@ -17,6 +17,24 @@ export const sliceTranscriptViaPercentageOverlap = (
 
     const L = text.length;
 
+    if (item.exactFocus !== undefined) {
+      // Word timings: exactly the words inside the window.
+      const exactText = item.exactFocus
+        ? text.slice(item.exactFocus.startIndex, item.exactFocus.endIndex)
+        : '';
+      if (exactText) {
+        segments.push(exactText);
+        if (suggestedFocusStartIndex === -1) {
+          suggestedFocusStartIndex = sourceOffset + item.exactFocus!.startIndex;
+        }
+      }
+      sourceOffset += text.length;
+      if (addSentenceSpace && index < items.length - 1) {
+        sourceOffset += 1;
+      }
+      continue;
+    }
+
     const startIndex = Math.floor(L * (item.startPoint / 100));
     const endIndex =
       Math.floor(L * (item.percentageOverlap / 100)) + startIndex;
