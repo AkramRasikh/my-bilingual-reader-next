@@ -20,4 +20,9 @@ const addContentLogic = async ({ language, id, content }) => {
   }
 };
 
-export { addContentLogic };
+const contentExists = async ({ language, id }) => {
+  const snapshot = await db.ref(`${language}/content/${id}`).once('value');
+  return snapshot.exists();
+};
+
+export { addContentLogic, contentExists };

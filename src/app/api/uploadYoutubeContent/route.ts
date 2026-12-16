@@ -2,7 +2,8 @@ import {
   uploadAudioCloudflare,
   uploadVideoCloudflare,
 } from '@/app/shared-apis/upload-audio-cloudflare';
-import { addContentLogic } from './uploadContentToFirebase';
+import { addContentLogic, contentExists } from './uploadContentToFirebase';
+import { getYoutubeVideoId } from '@/utils/youtube-video-id';
 import { v4 as uuidv4 } from 'uuid';
 
 export async function POST(req: Request) {
@@ -25,6 +26,17 @@ export async function POST(req: Request) {
       );
     }
 
+    // The YouTube video ID is the content ID (as checkpoint imports use), so
+    // a video can only be uploaded once per language. Checked before any
+    // media upload.
+    const id = getYoutubeVideoId(url) ?? uuidv4();
+    if (await contentExists({ language, id })) {
+      return Response.json(
+        { error: `Content for this video already exists (id ${id}).` },
+        { status: 409 },
+      );
+    }
+
     audioUploaded = await uploadAudioCloudflare({
       localAudioPath: 'http://localhost:3000' + publicAudioUrl,
       cloudFlareAudioName: title,
@@ -35,8 +47,6 @@ export async function POST(req: Request) {
       cloudFlareAudioName: title,
       language,
     });
-
-    const id = uuidv4();
 
     const newContentData = {
       id,
