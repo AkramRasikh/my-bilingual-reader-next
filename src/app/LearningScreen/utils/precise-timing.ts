@@ -1,0 +1,98 @@
+/**
+ * Exact (fractional) timing for transcripts whose lines carry an explicit
+ * `endTime`, such as aligned Chinese YouTube transcripts.
+ *
+ * Legacy transcripts have whole-second starts and no ends; they keep using the
+ * whole-second `secondsState` lookup. A transcript opts in to exact timing by
+ * giving its lines an `endTime`.
+ */
+
+type TimedLine = { id: string; time: number; endTime?: number };
+type TimedWord = { time?: number; endTime?: number };
+
+export const hasPreciseTiming = (content: TimedLine[] | undefined) =>
+  Boolean(content?.some((line) => typeof line.endTime === 'number'));
+
+/** The line's end: its own endTime, else the next line's start. */
+const lineEnd = (content: TimedLine[], index: number) =>
+  content[index].endTime ?? content[index + 1]?.time ?? Infinity;
+
+/**
+ * Index of the last line that has started at `time` (binary search; content
+ * is sorted by start). -1 before the first line.
+ */
+export const findLastStartedIndex = (content: TimedLine[], time: number) => {
+  let low = 0;
+  let high = content.length - 1;
+  let found = -1;
+  while (low <= high) {
+    const mid = (low + high) >> 1;
+    if (content[mid].time <= time) {
+      found = mid;
+      low = mid + 1;
+    } else {
+      high = mid - 1;
+    }
+  }
+  return found;
+};
+
+/**
+ * The id of the line spoken at `time`, or '' in a silence gap
+ * (start <= time < end).
+ */
+export const findActiveLineId = (content: TimedLine[], time: number) => {
+  const index = findLastStartedIndex(content, time);
+  if (index < 0) return '';
+  return time < lineEnd(content, index) ? content[index].id : '';
+};
+
+/**
+ * The id of the line navigation should treat as current: the active line, or
+ * in a gap the line that just ended, so next/previous/replay still work.
+ */
+export const findAnchorLineId = (content: TimedLine[], time: number) => {
+  const index = findLastStartedIndex(content, time);
+  return index < 0 ? (content[0]?.id ?? '') : content[index].id;
+};
+
+/** Index of the word spoken at `time` by its absolute interval, or -1. */
+export const findActiveWordIndex = (words: TimedWord[], time: number) =>
+  words.findIndex(
+    (word) =>
+      typeof word.time === 'number' &&
+      typeof word.endTime === 'number' &&
+      word.time <= time &&
+      time < word.endTime,
+  );
+
+export const hasTimedWords = (words: TimedWord[] | undefined) =>
+  Boolean(
+    words?.some(
+      (word) =>
+        typeof word.time === 'number' && typeof word.endTime === 'number',
+    ),
+  );
+
+/**
+ * Splits `text` into runs, one per word located in order, so each word can be
+ * styled; text between or around words is kept as plain runs.
+ */
+export const splitTextByWords = (
+  text: string,
+  words: { surfaceForm?: string }[],
+) => {
+  const runs: { text: string; wordIndex: number | null }[] = [];
+  let cursor = 0;
+  words.forEach((word, wordIndex) => {
+    const surface = word.surfaceForm?.trim();
+    if (!surface) return;
+    const at = text.indexOf(surface, cursor);
+    if (at < 0) return;
+    if (at > cursor) runs.push({ text: text.slice(cursor, at), wordIndex: null });
+    runs.push({ text: surface, wordIndex });
+    cursor = at + surface.length;
+  });
+  if (cursor < text.length) runs.push({ text: text.slice(cursor), wordIndex: null });
+  return runs;
+};

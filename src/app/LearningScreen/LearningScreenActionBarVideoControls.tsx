@@ -27,6 +27,9 @@ const LearningScreenActionBarVideoControls = () => {
     setShowPlaybackCaptionsState,
     showWordHintsState,
     setShowWordHintsState,
+    isPreciseTiming,
+    karaokeWordsState,
+    setKaraokeWordsState,
   } = useLearningScreen();
 
   return (
@@ -124,6 +127,19 @@ const LearningScreenActionBarVideoControls = () => {
             aria-label='Word hints'
           />
         </div>
+        {isPreciseTiming ? (
+          <div className={toggleRowClass}>
+            <Label data-testid='karaoke-words-label' className={emojiClass}>
+              🎤
+            </Label>
+            <Switch
+              checked={karaokeWordsState}
+              onCheckedChange={setKaraokeWordsState}
+              data-testid='karaoke-words-switch'
+              aria-label='Karaoke word highlighting'
+            />
+          </div>
+        ) : null}
       </div>
     </div>
   );
