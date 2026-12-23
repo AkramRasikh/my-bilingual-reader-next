@@ -1,4 +1,4 @@
-import type { UploadDraftProgress } from "../types/upload-draft-types";
+import type { UploadDraftProgress } from '../types/upload-draft-types';
 
 /**
  * Saves progress one request at a time per draft. Work that arrives during a
@@ -13,9 +13,9 @@ export function createDraftSaver(onResult: (error: string | null) => void) {
       const progress = waiting.get(key)!;
       waiting.delete(key);
       try {
-        const res = await fetch("/api/uploadDrafts", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
+        const res = await fetch('/api/uploadDrafts', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ key, progress }),
         });
         if (!res.ok) throw Error((await res.json()).error);

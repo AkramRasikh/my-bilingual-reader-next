@@ -1,6 +1,6 @@
-import type { Batch, Cue } from "@/lib/transcript-processing/pipeline";
-import type { ContentTranscriptTypes } from "./content-types";
-import type { YoutubeFormat } from "@/app/api/getYoutubeVideo/youtubeFormats";
+import type { Batch, Cue } from '@/lib/transcript-processing/pipeline';
+import type { ContentTranscriptTypes } from './content-types';
+import type { YoutubeFormat } from '@/app/api/getYoutubeVideo/youtubeFormats';
 
 export type UploadDraftForm = { url: string; title: string; language: string };
 
