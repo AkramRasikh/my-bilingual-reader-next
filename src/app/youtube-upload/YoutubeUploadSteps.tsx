@@ -25,6 +25,8 @@ export default function YoutubeUploadSteps() {
     numberOfBaseLangLessItems,
     uploaded,
     message,
+    draftKey,
+    draftError,
   } = useYoutubeUpload();
   const [open, setOpen] = useState(true);
   const downloaded = transcriptState.length > 0;
@@ -116,9 +118,9 @@ export default function YoutubeUploadSteps() {
           ))}
         </ol>
       )}
-      {open && preciseFlow && downloaded && !uploaded && (
+      {open && draftKey && !draftError && !uploaded && (
         <p className='mt-2 border-t pt-2 text-xs text-gray-500'>
-          Refreshing hides the review panel. Use Export draft to keep a backup.
+          Progress is saved on this computer. After a refresh, click Resume.
         </p>
       )}
     </aside>

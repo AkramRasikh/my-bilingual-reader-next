@@ -2,6 +2,7 @@ import {
   uploadAudioCloudflare,
   uploadVideoCloudflare,
 } from '@/app/shared-apis/upload-audio-cloudflare';
+import { getVideoFolderViaLang } from '@/app/shared-apis/delete-video-cloudflare';
 import { addContentLogic, contentExists } from './uploadContentToFirebase';
 import { getYoutubeVideoId } from '@/utils/youtube-video-id';
 import { v4 as uuidv4 } from 'uuid';
@@ -42,11 +43,19 @@ export async function POST(req: Request) {
       cloudFlareAudioName: title,
       language,
     });
-    await uploadVideoCloudflare({
+    // The content is still saved without its video: the local file is kept and
+    // can be added to R2 by hand, so say where it is and what to name it.
+    const videoUploaded = await uploadVideoCloudflare({
       localAudioPath: 'http://localhost:3000' + publicVideoUrl,
       cloudFlareAudioName: title,
       language,
+    }).catch((error) => {
+      console.error('Video upload failed', error);
+      return false;
     });
+    const videoWarning = videoUploaded
+      ? undefined
+      : `The video was not uploaded. Add public${decodeURIComponent(publicVideoUrl ?? '')} to R2 as ${getVideoFolderViaLang(language)}/${title}.mp4`;
 
     const newContentData = {
       id,
@@ -69,6 +78,7 @@ export async function POST(req: Request) {
       JSON.stringify({
         contentUploaded,
         audioUploaded,
+        videoWarning,
         newContentData: newContentData,
       }),
       {

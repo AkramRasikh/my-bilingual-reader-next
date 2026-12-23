@@ -1,6 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { randomUUID } from 'node:crypto';
-import { parseCues } from '@/lib/transcript-processing/pipeline';
+import { parseCues, type Batch } from '@/lib/transcript-processing/pipeline';
 import PreciseReview from './PreciseReview';
 import { useYoutubeUpload } from './YoutubeUploadProvider';
 jest.mock('./YoutubeUploadProvider', () => ({ useYoutubeUpload: jest.fn() }));
@@ -14,11 +14,16 @@ test('review, regroup, edit, and restore a draft without publishing', () => {
     '1\n00:00:13,213 --> 00:00:13,847\n大家好\n\n2\n00:00:13,947 --> 00:00:14,481\n嗯',
   );
   const setPreciseProgress = jest.fn();
-  (useYoutubeUpload as jest.Mock).mockReturnValue({
+  let saved: Batch[] | null = null;
+  (useYoutubeUpload as jest.Mock).mockImplementation(() => ({
+    savedBatches: saved,
+    saveBatches: (next: Batch[]) => {
+      saved = next;
+    },
     sourceCues,
     publicAudioUrlState: '/youtube/test.mp3',
     setPreciseProgress,
-  });
+  }));
   const { unmount } = render(<PreciseReview />);
   expect(setPreciseProgress).toHaveBeenLastCalledWith({
     rows: 2,

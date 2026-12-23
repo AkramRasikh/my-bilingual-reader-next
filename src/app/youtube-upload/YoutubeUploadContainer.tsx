@@ -8,6 +8,7 @@ import YoutubeUploadTranscript from './YoutubeUploadTranscript';
 import YoutubeUploadAudioEl from './YoutubeUploadAudioEl';
 import YoutubeUploadFormatDialog from './YoutubeUploadFormatDialog';
 import YoutubeUploadRemoveSlashH from './YoutubeUploadRemoveSlashH';
+import YoutubeUploadDrafts from './YoutubeUploadDrafts';
 import YoutubeUploadSteps from './YoutubeUploadSteps';
 
 const YoutubeUploadContainer = () => {
@@ -30,7 +31,10 @@ const YoutubeUploadContainer = () => {
           hasTranscript ? 'flex-col' : 'mx-auto',
         )}
       >
-        <YouTubeUploadForm />
+        <div>
+          <YouTubeUploadForm />
+          <YoutubeUploadDrafts />
+        </div>
         {videoTitleState && <YoutubeUploadIframe />}
       </div>
       {sourceCues.length ? (

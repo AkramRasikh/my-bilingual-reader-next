@@ -11,6 +11,7 @@ import {
   type Batch,
 } from '@/lib/transcript-processing/pipeline';
 import { processBatches } from '@/lib/transcript-processing/process';
+import { sameCues } from './browser-drafts';
 import { useYoutubeUpload } from './YoutubeUploadProvider';
 
 function download(data: unknown, name: string) {
@@ -41,28 +42,15 @@ export default function PreciseReview() {
     setLoading,
     formatSelectionRequired,
     setPreciseProgress,
+    savedBatches,
+    saveBatches,
   } = useYoutubeUpload();
   const language = isPreciseLanguage(sourceForm?.language)
     ? sourceForm.language
     : 'chinese';
   const spaced = language !== 'chinese';
-  // Chinese keeps its original prefix so existing drafts still restore.
-  const key =
-    (spaced ? language + '-alignment-v1:' : 'zh-alignment-v1:') +
-    sourceForm?.url +
-    audio;
   const [batches, setBatches] = useState<Batch[]>(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(key) ?? 'null') as
-        | Batch[]
-        | null;
-      if (
-        saved &&
-        JSON.stringify(saved.flatMap((b) => b.cues)) ===
-          JSON.stringify(sourceCues)
-      )
-        return saved;
-    } catch {}
+    if (savedBatches && sameCues(savedBatches, sourceCues)) return savedBatches;
     return windows(sourceCues, language).map((b) => ({
       ...b,
       rows: assemble(b),
@@ -120,11 +108,7 @@ export default function PreciseReview() {
   function save(next: Batch[], message: string) {
     setBatches(next);
     setStatus(message);
-    try {
-      localStorage.setItem(key, JSON.stringify(next));
-    } catch {
-      setStatus(message + ' · Local storage full. Export your draft.');
-    }
+    saveBatches(next);
   }
   async function run(index?: number) {
     if (
