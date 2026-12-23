@@ -16,6 +16,7 @@ import { sanitizeFilename } from './santizeFilename';
 import { downloadYoutubeVideo } from './downloadYoutubeVideo';
 import { listYoutubeFormats } from './listYoutubeFormats';
 import { isYoutubeFormatId, type YoutubeFormat } from './youtubeFormats';
+import { getYoutubeVideoId } from '@/utils/youtube-video-id';
 import * as OpenCC from 'opencc-js';
 
 const googleLanguagesKey: Record<string, string> = {
@@ -47,6 +48,11 @@ const getTraditionalChineseConverter = (subtitleFile: string) =>
 const youtubeAudioPath = path.join(process.cwd(), 'public', 'youtube');
 const youtubeVideoPath = path.join(process.cwd(), 'public', 'youtube-video');
 
+// Media is named after the video, so one title never picks up another video's
+// file, and changing the title does not download everything again.
+const mediaBaseName = (url: string, title: string) =>
+  getYoutubeVideoId(url) ?? sanitizeFilename(String(title));
+
 const findDownloadedFile = (dir: string, baseName: string) => {
   const files = fs.readdirSync(dir);
   return files.find((f) => f.startsWith(baseName + '.'));
@@ -58,6 +64,8 @@ export type YoutubeDownloadBody = {
   title?: string;
   language?: string;
   retryVideoOnly?: boolean;
+  /** Fetch missing media for a saved draft, leaving its transcript alone. */
+  mediaOnly?: boolean;
   videoFormatId?: string;
   audioFormatId?: string;
 };
@@ -73,6 +81,8 @@ export type YoutubeDownloadResponse = {
     formatSelectionRequired?: boolean;
     formats?: YoutubeFormat[];
     formatListError?: string;
+    /** Where the upload page saves its progress. */
+    draftKey?: string;
   };
 };
 
@@ -98,7 +108,7 @@ const retryVideoDownload = async ({
     };
   }
 
-  const baseName = sanitizeFilename(String(title));
+  const baseName = mediaBaseName(url, title);
   const videoOutputPath = path.join(youtubeVideoPath, `${baseName}.%(ext)s`);
 
   try {
@@ -134,6 +144,51 @@ const retryVideoDownload = async ({
   };
 };
 
+const describeFormats = async (url: string) => {
+  try {
+    return { formats: await listYoutubeFormats(url) };
+  } catch (error) {
+    console.error('## Failed to list formats', error);
+    return {
+      formats: [] as YoutubeFormat[],
+      formatListError:
+        error instanceof Error ? error.message : 'Failed to list formats',
+    };
+  }
+};
+
+const downloadMissingMedia = async ({
+  url,
+  title,
+  language,
+}: YoutubeDownloadBody): Promise<YoutubeDownloadResponse> => {
+  if (!url || !title || !language)
+    return {
+      status: 400,
+      body: { error: 'Missing either: url, title or language' },
+    };
+  const baseName = mediaBaseName(url, title);
+  if (!fs.existsSync(path.join(youtubeAudioPath, `${baseName}.mp3`)))
+    await downloadYoutubeAudio({
+      outTemplate: path.join(youtubeAudioPath, `${baseName}.%(ext)s`),
+      url,
+      automaticClient: isPreciseLanguage(language),
+    });
+  const videoReady =
+    fs.existsSync(path.join(youtubeVideoPath, `${baseName}.mp4`)) ||
+    (await downloadYoutubeVideo({
+      outTemplate: path.join(youtubeVideoPath, `${baseName}.%(ext)s`),
+      url,
+    }));
+  return {
+    status: 200,
+    body: {
+      formatSelectionRequired: !videoReady,
+      ...(videoReady ? {} : await describeFormats(url)),
+    },
+  };
+};
+
 export async function runYoutubeDownload(
   input: YoutubeDownloadBody,
 ): Promise<YoutubeDownloadResponse> {
@@ -142,6 +197,7 @@ export async function runYoutubeDownload(
   if (retryVideoOnly) {
     return retryVideoDownload(input);
   }
+  if (input.mediaOnly) return downloadMissingMedia(input);
 
   console.log('## ', {
     url,
@@ -199,7 +255,7 @@ export async function runYoutubeDownload(
     };
   }
 
-  const baseName = sanitizeFilename(String(title));
+  const baseName = mediaBaseName(url, title);
   const audioOutputPath = path.join(youtubeAudioPath, `${baseName}.%(ext)s`);
   const videoOutputPath = path.join(youtubeVideoPath, `${baseName}.%(ext)s`);
 
@@ -339,16 +395,6 @@ export async function runYoutubeDownload(
     };
   }
 
-  let formats: YoutubeFormat[] = [];
-  let formatListError: string | undefined;
-  try {
-    formats = await listYoutubeFormats(url);
-  } catch (error) {
-    console.error('## Failed to list formats', error);
-    formatListError =
-      error instanceof Error ? error.message : 'Failed to list formats';
-  }
-
   return {
     status: 200,
     body: {
@@ -357,8 +403,7 @@ export async function runYoutubeDownload(
       publicUrl,
       publicVideoUrl: null,
       formatSelectionRequired: true,
-      formats,
-      ...(formatListError ? { formatListError } : {}),
+      ...(await describeFormats(url)),
     },
   };
 }

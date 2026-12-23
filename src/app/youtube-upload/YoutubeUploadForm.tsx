@@ -36,6 +36,11 @@ const YouTubeUploadForm = () => {
     uploadContentToDb,
     formatSelectionRequired,
     setFormatDialogOpen,
+    matchingDraft,
+    draftKey,
+    draftError,
+    resumeDraft,
+    preciseProgress,
   } = useYoutubeUpload();
 
   const handleChange = (field: keyof FormData, value: string) => {
@@ -44,6 +49,14 @@ const YouTubeUploadForm = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Enter in a field submits too: never replace saved work without asking.
+    if (
+      matchingDraft &&
+      !confirm(
+        'Download again and start over? Your saved translations and edits for this video will be replaced. One backup copy is kept.',
+      )
+    )
+      return;
     setLoading(true);
     setMessage(null);
 
@@ -58,7 +71,10 @@ const YouTubeUploadForm = () => {
     await uploadContentToDb();
   };
 
-  const disableSubmit = loading || !form.url || !form.title || !form.language;
+  // A running batch would still be saving into the draft being replaced.
+  const processing = !!preciseProgress?.busy;
+  const disableSubmit =
+    loading || processing || !form.url || !form.title || !form.language;
   const disableUploadToDb =
     loading ||
     formatSelectionRequired ||
@@ -134,8 +150,32 @@ const YouTubeUploadForm = () => {
             Precise alignment and breakdown
           </label>
         )}
-        <Button type='submit' disabled={disableSubmit}>
-          {loading ? 'Processing...' : 'Download Audio'}
+        {matchingDraft && matchingDraft.key !== draftKey && (
+          <div className='rounded border border-sky-300 bg-sky-50 p-2 text-sm'>
+            <p className='mb-2'>
+              You already have saved work for this video:{' '}
+              {matchingDraft.translated} of {matchingDraft.lines} lines
+              translated.
+            </p>
+            <Button
+              type='button'
+              disabled={loading || processing}
+              onClick={() => void resumeDraft(matchingDraft.key)}
+            >
+              Resume
+            </Button>
+          </div>
+        )}
+        <Button
+          type='submit'
+          variant={matchingDraft ? 'outline' : 'default'}
+          disabled={disableSubmit}
+        >
+          {loading
+            ? 'Processing...'
+            : matchingDraft
+              ? 'Start over'
+              : 'Download Audio'}
         </Button>
         {!sourceCues.length && transcriptState && publicAudioUrlState && (
           <Button
@@ -161,6 +201,14 @@ const YouTubeUploadForm = () => {
         {message && (
           <div className='mt-2 p-2 border rounded bg-gray-50 text-sm'>
             {message}
+          </div>
+        )}
+        {draftError && (
+          <div
+            role='alert'
+            className='mt-2 rounded border border-red-200 bg-red-50 p-2 text-sm text-red-700'
+          >
+            Progress is not being saved: {draftError}. Keep this tab open.
           </div>
         )}
       </form>

@@ -1,6 +1,7 @@
 'use client';
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -9,6 +10,7 @@ import {
 } from 'react';
 import {
   isPreciseLanguage,
+  type Batch,
   type Cue,
   type DraftRow,
 } from '@/lib/transcript-processing/pipeline';
@@ -16,6 +18,10 @@ import type { ContentTranscriptTypes } from '../types/content-types';
 import useMapTranscriptToSeconds from '../LearningScreen/hooks/useMapTranscriptToSeconds';
 import { useFetchData } from '../Providers/FetchDataProvider';
 import type { PreciseProgress } from './upload-steps';
+import type { UploadDraft, UploadDraftSummary } from '../types/upload-draft-types';
+import { getYoutubeVideoId } from '@/utils/youtube-video-id';
+import { findBrowserDraft } from './browser-drafts';
+import { createDraftSaver } from './draft-saver';
 
 const YoutubeUploadContext = createContext<ReturnType<
   typeof useUploadState
@@ -47,7 +53,15 @@ export type YoutubeFormat = {
   kind: 'audio' | 'video' | 'both';
 };
 
+const sameVideo = (a: string, b: string) =>
+  a === b || (!!getYoutubeVideoId(a) && getYoutubeVideoId(a) === getYoutubeVideoId(b));
+
 function useUploadState() {
+  const [drafts, setDrafts] = useState<UploadDraftSummary[]>([]);
+  const [draftKey, setDraftKey] = useState('');
+  const [draftError, setDraftError] = useState<string | null>(null);
+  const [savedBatches, setSavedBatches] = useState<Batch[] | null>(null);
+  const [saveDraft] = useState(() => createDraftSaver(setDraftError));
   const [precise, setPrecise] = useState(false);
   const [sourceCues, setSourceCues] = useState<Cue[]>([]);
   const [sourceForm, setSourceForm] = useState<FormData>();
@@ -97,6 +111,41 @@ function useUploadState() {
   const numberOfBaseLangLessItems = transcriptItemsNoBaseLang?.length;
 
   const { dispatchContent, setToastMessageState } = useFetchData();
+
+  const refreshDrafts = useCallback(async () => {
+    try {
+      const res = await fetch('/api/uploadDrafts');
+      if (res.ok) setDrafts((await res.json()).drafts);
+    } catch (error) {
+      console.error('Could not list upload drafts', error);
+    }
+  }, []);
+  useEffect(() => {
+    void refreshDrafts();
+  }, [refreshDrafts]);
+
+  /** The saved draft, if any, for the video and language in the form. */
+  const matchingDraft = drafts.find(
+    (d) =>
+      d.form.language === form.language && sameVideo(d.form.url, form.url.trim()),
+  );
+
+  const saveBatches = useCallback(
+    (batches: Batch[]) => {
+      if (draftKey) saveDraft(draftKey, { batches });
+    },
+    [draftKey, saveDraft],
+  );
+
+  // Normal uploads: save each edit, but not the transcript just loaded.
+  const loadedTranscript = useRef(transcriptState);
+  useEffect(() => {
+    if (!draftKey || sourceCues.length) return;
+    if (transcriptState === loadedTranscript.current) return;
+    saveDraft(draftKey, {
+      transcript: transcriptState.map(({ originalIndex, ...rest }) => rest),
+    });
+  }, [draftKey, sourceCues, transcriptState, saveDraft]);
 
   useMapTranscriptToSeconds({
     ref: youtubeMediaRef,
@@ -153,10 +202,18 @@ function useUploadState() {
       const data = await res.json();
       if (res.ok) {
         setUploaded(true);
+        if (draftKey) {
+          await fetch('/api/uploadDrafts', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key: draftKey, uploaded: true }),
+          }).catch((error) => console.error('Draft not marked done', error));
+          void refreshDrafts();
+        }
         setMessage(
           `Success! ${data.contentUploaded ? 'Content uploaded ' : ''} ${
             data.audioUploaded ? 'Audio uploaded' : ''
-          }`,
+          }${data.videoWarning ? ` Warning: ${data.videoWarning}` : ''}`,
         );
 
         if (data?.newContentData) {
@@ -215,6 +272,90 @@ function useUploadState() {
     setFormatRetryError(null);
   };
 
+  const openUpload = (upload: {
+    key: string;
+    form: FormData;
+    sourceCues?: Cue[];
+    publicUrl: string;
+    transcript: (ContentTranscriptTypes | DraftRow)[];
+    batches: Batch[] | null;
+    uploaded: boolean;
+  }) => {
+    const transcript = upload.transcript.map((item, originalIndex) => ({
+      ...item,
+      originalIndex,
+    }));
+    loadedTranscript.current = transcript;
+    setDraftKey(upload.key);
+    setSavedBatches(upload.batches);
+    setUploaded(upload.uploaded);
+    setPreciseProgress(null);
+    setSourceCues(upload.sourceCues ?? []);
+    setSourceForm(upload.form);
+    setPublicAudioUrlState(upload.publicUrl);
+    setTranscriptState(transcript);
+  };
+
+  const askForFormat = (data: {
+    formats?: YoutubeFormat[];
+    formatListError?: string;
+  }) => {
+    setFormats(data.formats ?? []);
+    setFormatListError(data.formatListError ?? null);
+    setFormatSelectionRequired(true);
+    setFormatDialogOpen(true);
+    setMessage(
+      'Audio downloaded. Pick a video and audio format to finish the video.',
+    );
+  };
+
+  const resumeDraft = async (key: string) => {
+    setLoading(true);
+    setMessage(null);
+    try {
+      const res = await fetch(
+        '/api/uploadDrafts?key=' + encodeURIComponent(key),
+      );
+      if (!res.ok) throw Error((await res.json()).error);
+      const draft: UploadDraft = await res.json();
+      const { source, progress } = draft;
+      let media: Pick<
+        UploadDraft['source'],
+        'formatSelectionRequired' | 'formats' | 'formatListError'
+      > = source;
+      if (draft.mediaMissing) {
+        setMessage('Downloading the missing audio or video again…');
+        const restored = await fetch('/api/getYoutubeVideo', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...source.form, mediaOnly: true }),
+        });
+        media = await restored.json();
+        if (!restored.ok) throw Error((media as { error?: string }).error);
+      }
+      const restoredForm = source.form as FormData;
+      clearFormatSelection();
+      setForm(restoredForm);
+      setPrecise(!!source.sourceCues);
+      openUpload({
+        key,
+        form: restoredForm,
+        sourceCues: source.sourceCues,
+        publicUrl: source.publicUrl,
+        transcript: progress?.transcript ?? source.transcript,
+        batches: progress?.batches ?? null,
+        uploaded: draft.uploaded,
+      });
+      setDraftError(null);
+      if (media.formatSelectionRequired) askForFormat(media);
+      else setMessage('Resumed your saved progress.');
+    } catch (err: any) {
+      setMessage(`Error: ${err.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const getYoutubeData = async () => {
     try {
       clearFormatSelection();
@@ -231,25 +372,27 @@ function useUploadState() {
 
       const data = await res.json();
       if (res.ok) {
-        setUploaded(false);
-        setPreciseProgress(null);
-        setSourceCues(data.sourceCues ?? []);
-        setSourceForm(form);
-        setPublicAudioUrlState(data.publicUrl);
-        setTranscriptState(
-          data.transcript.map((item: DraftRow, index: number) => ({
-            ...item,
-            originalIndex: index,
-          })),
+        const browserDraft =
+          data.sourceCues && !matchingDraft
+            ? findBrowserDraft(form.url, form.language, data.sourceCues)
+            : null;
+        if (browserDraft && data.draftKey)
+          saveDraft(data.draftKey, { batches: browserDraft });
+        openUpload({
+          key: data.draftKey ?? '',
+          form,
+          sourceCues: data.sourceCues,
+          publicUrl: data.publicUrl,
+          transcript: data.transcript,
+          batches: browserDraft,
+          uploaded: false,
+        });
+        setDraftError(
+          data.draftKey ? null : 'the draft folder could not be written',
         );
+        void refreshDrafts();
         if (data.formatSelectionRequired) {
-          setFormats(data.formats ?? []);
-          setFormatListError(data.formatListError ?? null);
-          setFormatSelectionRequired(true);
-          setFormatDialogOpen(true);
-          setMessage(
-            'Audio downloaded. Pick a video and audio format to finish the video.',
-          );
+          askForFormat(data);
         } else {
           setMessage(`Success! File URL: ${data.publicUrl}`);
         }
@@ -339,6 +482,13 @@ function useUploadState() {
     preciseProgress,
     setPreciseProgress,
     uploaded,
+    drafts,
+    draftKey,
+    draftError,
+    matchingDraft,
+    resumeDraft,
+    savedBatches,
+    saveBatches,
   };
 }
 export function YoutubeUploadProvider({

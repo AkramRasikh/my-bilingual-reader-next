@@ -1,7 +1,7 @@
 /** @jest-environment node */
 import { POST } from './route';
 import { db } from './firebase-admin-init';
-import { uploadAudioCloudflare } from '@/app/shared-apis/upload-audio-cloudflare';
+import { uploadAudioCloudflare, uploadVideoCloudflare } from '@/app/shared-apis/upload-audio-cloudflare';
 jest.mock('@/app/shared-apis/upload-audio-cloudflare', () => ({
   uploadAudioCloudflare: jest.fn(async () => true),
   uploadVideoCloudflare: jest.fn(async () => true),
@@ -74,4 +74,22 @@ test('refuses a video that already exists before uploading media', async () => {
   });
   expect((await POST(request())).status).toBe(409);
   expect(uploadAudioCloudflare).not.toHaveBeenCalled();
+});
+
+test('saves the content but says so when the video is not uploaded', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  (db.ref as jest.Mock).mockReturnValue({
+    once: async () => ({ exists: () => false }),
+    set: jest.fn(),
+  });
+  expect((await (await POST(request())).json()).videoWarning).toBeUndefined();
+  const failures = [async () => false, async () => { throw Error('offline'); }];
+  for (const failure of failures) {
+    (uploadVideoCloudflare as jest.Mock).mockImplementationOnce(failure);
+    const res = await POST(request());
+    expect(res.status).toBe(200);
+    expect((await res.json()).videoWarning).toBe(
+      'The video was not uploaded. Add public/youtube-video/a.mp4 to R2 as chinese-video/test.mp4',
+    );
+  }
 });
