@@ -1,4 +1,21 @@
 import type { ContentTranscriptTypes, Vocab } from '@/app/types/content-types';
+import { chinese, french } from '@/app/languages';
+
+/** Languages the precise uploader can align and analyse. */
+export const preciseLanguages = [chinese, french] as const;
+export type PreciseLanguage = (typeof preciseLanguages)[number];
+export const isPreciseLanguage = (
+  language: unknown,
+): language is PreciseLanguage =>
+  preciseLanguages.includes(language as PreciseLanguage);
+// Spaced languages keep single spaces between words. Each cue then ends in one
+// space, so cues join into readable text, and rows may leave spaces uncovered.
+const spaced = (language: PreciseLanguage) => language !== chinese;
+// Characters per batch: Chinese packs far more into each character than French.
+const batchSize = {
+  [chinese]: { max: 220, soft: 130 },
+  [french]: { max: 500, soft: 300 },
+};
 
 export type Cue = {
   id: string;
@@ -42,7 +59,13 @@ function milliseconds(stamp: string) {
 export function parseCues(
   raw: string,
   convert: (s: string) => string = (s) => s,
+  language: PreciseLanguage = chinese,
 ) {
+  const keepSpaces = spaced(language);
+  const normalize = (s: string) =>
+    keepSpaces
+      ? convert(s).replace(/\s+/gu, ' ').replace(/^ /, '')
+      : convert(s).replace(/\s/gu, '');
   let start = 0;
   const cues: Cue[] = [];
   for (const block of raw
@@ -54,9 +77,10 @@ export function parseCues(
     if (!stamps || stamps.length !== 2) throw Error('Malformed SRT cue ' + id);
     const [a, b] = stamps.map(milliseconds);
     const rawText = lines.join('\n');
-    const normalize = (s: string) => convert(s).replace(/\s/gu, '');
-    const text = normalize(rawText);
-    if (!text) continue;
+    const text = keepSpaces
+      ? normalize(rawText).trimEnd() + ' '
+      : normalize(rawText);
+    if (!text.trim()) continue;
     if (b <= a || a < (cues.at(-1)?.a ?? 0))
       throw Error('Invalid SRT timing ' + id);
     // Prefix lengths retain source offsets through whitespace and phrase conversion.
@@ -69,11 +93,15 @@ export function parseCues(
     cues.push({ id, rawText, text, start, rawOffsets, a, b });
     start += chars(text).length;
   }
-  if (!cues.length) throw Error('No Chinese cues');
+  if (!cues.length) throw Error('No subtitle cues');
   return cues;
 }
 
-export function windows(cues: Cue[]): Batch[] {
+export function windows(
+  cues: Cue[],
+  language: PreciseLanguage = chinese,
+): Batch[] {
+  const { max, soft } = batchSize[language];
   const batches: Batch[] = [];
   let group: Cue[] = [];
   for (const cue of cues) {
@@ -82,9 +110,9 @@ export function windows(cues: Cue[]): Batch[] {
       prev &&
       (cue.a - prev.b >= 1200 ||
         cue.b - group[0].a > 45000 ||
-        cue.start + chars(cue.text).length - group[0].start > 220 ||
-        (cue.start - group[0].start > 130 &&
-          (cue.a - prev.b >= 300 || /[。？！]$/.test(prev.text))))
+        cue.start + chars(cue.text).length - group[0].start > max ||
+        (cue.start - group[0].start > soft &&
+          (cue.a - prev.b >= 300 || /[。？！.?!…]\s*$/u.test(prev.text))))
     ) {
       batches.push({ cues: group });
       group = [];
@@ -95,7 +123,12 @@ export function windows(cues: Cue[]): Batch[] {
   return batches;
 }
 
-export function requestFor(b: Batch, before = '', after = '') {
+export function requestFor(
+  b: Batch,
+  before = '',
+  after = '',
+  language: PreciseLanguage = chinese,
+) {
   const offset = b.cues[0].start;
   const pauses: { at: number; ms: number }[] = [];
   let last: Token | undefined;
@@ -109,7 +142,7 @@ export function requestFor(b: Batch, before = '', after = '') {
     last = token;
   }
   return {
-    language: 'chinese',
+    language,
     before,
     after,
     pauses,
@@ -134,13 +167,17 @@ export function assemble(
   const source = chars(cues.map((c) => c.text).join(''));
   const slice = (s: Span) =>
     source.slice(s.start - offset, s.end - offset).join('');
+  // Only whitespace may sit between rows, as between words in spaced languages.
+  const blank = (start: number, end: number) =>
+    start <= end && !slice({ start, end }).trim();
+  const trimmedEnd = (c: Cue) => c.start + chars(c.text.trimEnd()).length;
   const rows: Analysis[] =
     manual ??
     analysis ??
     cues.map((c) => ({
       start: c.start,
-      end: c.start + chars(c.text).length,
-      targetLang: c.text,
+      end: trimmedEnd(c),
+      targetLang: c.text.trimEnd(),
       baseLang: '',
       vocab: [],
     }));
@@ -203,7 +240,7 @@ export function assemble(
   }
   const result = rows.map((row) => {
     if (
-      row.start !== cursor ||
+      !blank(cursor, row.start) ||
       !Number.isInteger(row.end) ||
       row.end <= cursor ||
       row.end > offset + source.length ||
@@ -212,7 +249,10 @@ export function assemble(
       throw Error('Invalid source spans');
     cursor = row.end;
     const first = cues.find((c) => c.start === row.start);
-    const last = cues.find((c) => c.start + chars(c.text).length === row.end);
+    const last = cues.find(
+      (c) =>
+        trimmedEnd(c) === row.end || c.start + chars(c.text).length === row.end,
+    );
     const a = first?.a ?? edges.get('start' + row.start)!.ms;
     const b = last?.b ?? edges.get('end' + row.end)!.ms;
     if (a >= b) throw Error('Invalid utterance timing');
@@ -225,7 +265,7 @@ export function assemble(
         w.end <= w.start ||
         w.end > row.end ||
         slice(w) !== w.surfaceForm ||
-        /[^\p{P}]/u.test(slice({ start: previous, end: w.start }))
+        /[^\p{P}\s]/u.test(slice({ start: previous, end: w.start }))
       )
         throw Error('Invalid vocabulary spans');
       previous = w.end;
@@ -243,7 +283,10 @@ export function assemble(
           }
         : word;
     });
-    if (analysis && /[^\p{P}]/u.test(slice({ start: previous, end: row.end })))
+    if (
+      analysis &&
+      /[^\p{P}\s]/u.test(slice({ start: previous, end: row.end }))
+    )
       throw Error('Incomplete vocabulary');
     const id =
       batch.rows?.find((r) => r.start === row.start && r.end === row.end)?.id ??
@@ -257,7 +300,8 @@ export function assemble(
       ...(!analysis ? { review: reason } : {}),
     };
   });
-  if (cursor !== offset + source.length) throw Error('Incomplete transcript');
+  if (!blank(cursor, offset + source.length))
+    throw Error('Incomplete transcript');
   return result;
 }
 

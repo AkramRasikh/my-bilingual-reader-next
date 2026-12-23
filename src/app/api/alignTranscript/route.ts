@@ -2,13 +2,17 @@ import { spawn } from 'node:child_process';
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
+import { isPreciseLanguage } from '@/lib/transcript-processing/pipeline';
+
+// Whisper language codes for the alignment worker.
+const whisperCodes = { chinese: 'zh', french: 'fr' };
 
 export async function POST(req: Request) {
   if (req.headers.get('content-type') !== 'application/json')
     return new Response(null, { status: 415 });
   const { audio, windows, language } = await req.json();
   if (
-    language !== 'chinese' ||
+    !isPreciseLanguage(language) ||
     typeof audio !== 'string' ||
     !/^\/youtube\/[^/]+\.mp3$/i.test(audio) ||
     !Array.isArray(windows) ||
@@ -38,7 +42,11 @@ export async function POST(req: Request) {
     return Response.json({ error: 'Missing local audio' }, { status: 404 });
   const worker = spawn(
     process.env.ALIGNMENT_PYTHON || 'python3',
-    [path.resolve('scripts/alignment/worker.py'), file],
+    [
+      path.resolve('scripts/alignment/worker.py'),
+      file,
+      whisperCodes[language],
+    ],
     { stdio: ['pipe', 'pipe', 'inherit'] },
   );
   let cancelled = false;

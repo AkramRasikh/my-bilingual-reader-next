@@ -7,10 +7,15 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { Cue, DraftRow } from '@/lib/transcript-processing/pipeline';
+import {
+  isPreciseLanguage,
+  type Cue,
+  type DraftRow,
+} from '@/lib/transcript-processing/pipeline';
 import type { ContentTranscriptTypes } from '../types/content-types';
 import useMapTranscriptToSeconds from '../LearningScreen/hooks/useMapTranscriptToSeconds';
 import { useFetchData } from '../Providers/FetchDataProvider';
+import type { PreciseProgress } from './upload-steps';
 
 const YoutubeUploadContext = createContext<ReturnType<
   typeof useUploadState
@@ -46,6 +51,9 @@ function useUploadState() {
   const [precise, setPrecise] = useState(false);
   const [sourceCues, setSourceCues] = useState<Cue[]>([]);
   const [sourceForm, setSourceForm] = useState<FormData>();
+  const [preciseProgress, setPreciseProgress] =
+    useState<PreciseProgress | null>(null);
+  const [uploaded, setUploaded] = useState(false);
   const [form, setForm] = useState<FormData>({
     url: '',
     language: '',
@@ -144,6 +152,7 @@ function useUploadState() {
 
       const data = await res.json();
       if (res.ok) {
+        setUploaded(true);
         setMessage(
           `Success! ${data.contentUploaded ? 'Content uploaded ' : ''} ${
             data.audioUploaded ? 'Audio uploaded' : ''
@@ -216,12 +225,14 @@ function useUploadState() {
           url: form.url,
           title: form.title,
           language: form.language,
-          precise: precise && form.language === 'chinese',
+          precise: precise && isPreciseLanguage(form.language),
         }),
       });
 
       const data = await res.json();
       if (res.ok) {
+        setUploaded(false);
+        setPreciseProgress(null);
         setSourceCues(data.sourceCues ?? []);
         setSourceForm(form);
         setPublicAudioUrlState(data.publicUrl);
@@ -325,6 +336,9 @@ function useUploadState() {
     formatListError,
     formatRetryError,
     retryVideoDownload,
+    preciseProgress,
+    setPreciseProgress,
+    uploaded,
   };
 }
 export function YoutubeUploadProvider({

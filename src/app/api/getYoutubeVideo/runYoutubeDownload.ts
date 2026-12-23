@@ -1,4 +1,8 @@
-import { parseCues, assemble } from '@/lib/transcript-processing/pipeline';
+import {
+  parseCues,
+  assemble,
+  isPreciseLanguage,
+} from '@/lib/transcript-processing/pipeline';
 import fs from 'fs';
 import fsPromise from 'fs/promises';
 import path from 'path';
@@ -205,11 +209,13 @@ export async function runYoutubeDownload(
     await downloadYoutubeAudio({
       outTemplate: audioOutputPath,
       url,
-      automaticClient: language === chinese,
+      // The forced android client is often refused, so precise languages
+      // let yt-dlp choose a working client.
+      automaticClient: isPreciseLanguage(language),
     });
     audioDownloaded = true;
   } catch (error) {
-    if (language === chinese) {
+    if (isPreciseLanguage(language)) {
       const detail =
         error instanceof Error
           ? error.message.split('\n').find((line) => line.startsWith('ERROR:'))
@@ -269,12 +275,13 @@ export async function runYoutubeDownload(
   );
 
   const sourceCues =
-    language === chinese && input.precise === true
+    isPreciseLanguage(language) && input.precise === true
       ? parseCues(
           targetRaw,
           isTraditionalChineseSubtitle
             ? getTraditionalChineseConverter(targetLangFilesFiltered)
             : undefined,
+          language,
         )
       : undefined;
   const subtitles: {

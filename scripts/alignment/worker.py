@@ -1,4 +1,5 @@
-"""One local model per job. stdin contains windows, stdout is newline-delimited JSON."""
+"""One local model per job. stdin contains windows, stdout is newline-delimited JSON.
+Arguments: audio path, then the Whisper language code (default zh)."""
 import difflib
 import json
 import subprocess
@@ -26,6 +27,7 @@ def project(words, text, offset):
 
 def main():
     import stable_whisper
+    language = sys.argv[2] if len(sys.argv) > 2 else "zh"
     windows = json.load(sys.stdin)
     model = stable_whisper.load_model("small", device="cpu")
     with tempfile.TemporaryDirectory() as directory:
@@ -39,7 +41,7 @@ def main():
                                 "-t", str((window["b"]+500-offset)/1000),
                                 "-ar", "16000", "-ac", "1", wav], check=True, timeout=90)
                 text = window["text"]
-                result = model.align(wav, text, language="zh", verbose=None)
+                result = model.align(wav, text, language=language, verbose=None)
                 words = [w for segment in result.segments for w in segment.words]
                 tokens = list(project(words, text, offset))
                 if not any(not t["uncertain"] for t in tokens):

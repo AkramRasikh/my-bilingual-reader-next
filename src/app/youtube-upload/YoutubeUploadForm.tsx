@@ -16,6 +16,7 @@ import {
   useYoutubeUpload,
 } from './YoutubeUploadProvider';
 import clsx from 'clsx';
+import { isPreciseLanguage } from '@/lib/transcript-processing/pipeline';
 
 const YouTubeUploadForm = () => {
   const {
@@ -123,14 +124,14 @@ const YouTubeUploadForm = () => {
           />
         </div>
 
-        {form.language === 'chinese' && (
+        {isPreciseLanguage(form.language) && (
           <label className='flex gap-2 text-sm'>
             <input
               type='checkbox'
               checked={precise}
               onChange={(e) => setPrecise(e.target.checked)}
             />
-            Precise Chinese alignment and breakdown
+            Precise alignment and breakdown
           </label>
         )}
         <Button type='submit' disabled={disableSubmit}>

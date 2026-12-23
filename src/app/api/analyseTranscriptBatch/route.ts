@@ -1,9 +1,10 @@
 import { localAnalysis } from './local';
+import { isPreciseLanguage } from '@/lib/transcript-processing/pipeline';
 export async function POST(req: Request) {
   if (req.headers.get('content-type') !== 'application/json')
     return new Response(null, { status: 415 });
   const body = await req.json();
-  if (body?.language !== 'chinese') return new Response(null, { status: 400 });
+  if (!isPreciseLanguage(body?.language)) return new Response(null, { status: 400 });
   const directory = process.env.TRANSCRIPT_FUNCTIONS_DIR;
   if (directory && process.env.NODE_ENV === 'development') {
     const host = req.headers.get('host') ?? '';
