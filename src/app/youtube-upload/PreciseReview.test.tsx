@@ -13,11 +13,19 @@ test('review, regroup, edit, and restore a draft without publishing', () => {
   const sourceCues = parseCues(
     '1\n00:00:13,213 --> 00:00:13,847\n大家好\n\n2\n00:00:13,947 --> 00:00:14,481\n嗯',
   );
+  const setPreciseProgress = jest.fn();
   (useYoutubeUpload as jest.Mock).mockReturnValue({
     sourceCues,
     publicAudioUrlState: '/youtube/test.mp3',
+    setPreciseProgress,
   });
   const { unmount } = render(<PreciseReview />);
+  expect(setPreciseProgress).toHaveBeenLastCalledWith({
+    rows: 2,
+    toReview: 2,
+    unanalysed: 2,
+    busy: false,
+  });
   expect(screen.getByText('Save reviewed transcript')).toBeInTheDocument();
   fireEvent.click(screen.getAllByText('Merge with next')[0]);
   expect(screen.getByText('大家好嗯')).toBeInTheDocument();

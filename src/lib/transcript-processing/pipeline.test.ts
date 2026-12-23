@@ -95,3 +95,81 @@ test('isUnanalysed: no translation and no words', () => {
     isUnanalysed({ baseLang: '', vocab: [{ start: 0, end: 1, surfaceForm: '好', meaning: 'OK' }] }),
   ).toBe(false);
 });
+
+describe('French (spaced) transcripts', () => {
+  const frenchCues = parseCues(
+    '1\n00:00:01,000 --> 00:00:02,000\nBonjour à\ntous.\n\n2\n00:00:02,500 --> 00:00:03,500\nJe suis là.',
+    undefined,
+    'french',
+  );
+  const w = (start: number, surfaceForm: string) => ({
+    start,
+    end: start + surfaceForm.length,
+    surfaceForm,
+    meaning: 'x',
+  });
+  const row = (start: number, targetLang: string, words: [number, string][]) => ({
+    start,
+    end: start + targetLang.length,
+    targetLang,
+    baseLang: 'x',
+    vocab: words.map(([s, f]) => w(s, f)),
+  });
+  test('keeps single spaces and joins cues with one', () => {
+    expect(frenchCues.map((c) => [c.start, c.text])).toEqual([
+      [0, 'Bonjour à tous. '],
+      [16, 'Je suis là. '],
+    ]);
+  });
+  test('source rows are trimmed and keep cue timing', () => {
+    const rows = assemble({ cues: frenchCues });
+    expect(rows.map((r) => [r.targetLang, r.time, r.endTime])).toEqual([
+      ['Bonjour à tous.', 1, 2],
+      ['Je suis là.', 2.5, 3.5],
+    ]);
+  });
+  test('analysis rows may be separated by spaces, words by spaces', () => {
+    const rows = assemble({ cues: frenchCues }, [
+      row(0, 'Bonjour à tous.', [
+        [0, 'Bonjour'],
+        [8, 'à tous'],
+      ]),
+      row(16, 'Je suis là.', [
+        [16, 'Je'],
+        [19, 'suis'],
+        [24, 'là'],
+      ]),
+    ]);
+    expect(rows[1].vocab.map((v) => v.surfaceForm)).toEqual(['Je', 'suis', 'là']);
+    expect(rows[1].endTime).toBe(3.5);
+    const merged = assemble({ cues: frenchCues }, [
+      row(0, 'Bonjour à tous. Je suis là.', [
+        [0, 'Bonjour'],
+        [8, 'à tous'],
+        [16, 'Je'],
+        [19, 'suis'],
+        [24, 'là'],
+      ]),
+    ]);
+    expect([merged[0].time, merged[0].endTime]).toEqual([1, 3.5]);
+  });
+  test('rejects gaps that are not whitespace', () => {
+    expect(() =>
+      assemble({ cues: frenchCues }, [
+        row(0, 'Bonjour à tous.', [[0, 'Bonjour'], [8, 'à tous']]),
+        row(19, 'suis là.', [[19, 'suis'], [24, 'là']]),
+      ]),
+    ).toThrow('Invalid source spans');
+    expect(() =>
+      assemble({ cues: frenchCues }, [
+        row(0, 'Bonjour à tous.', [[0, 'Bonjour']]),
+      ]),
+    ).toThrow('Incomplete vocabulary');
+  });
+  test('requests and windows carry the language', () => {
+    expect(requestFor({ cues: frenchCues }, '', '', 'french').language).toBe(
+      'french',
+    );
+    expect(windows(frenchCues, 'french')).toHaveLength(1);
+  });
+});

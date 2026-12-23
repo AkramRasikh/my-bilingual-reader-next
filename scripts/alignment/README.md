@@ -1,4 +1,4 @@
-# Chinese YouTube preview
+# Precise YouTube preview (Chinese, French)
 
 Use a local Next.js server with the existing yt-dlp setup and FFmpeg on PATH.
 Install Python 3.12 and stable-ts in a virtual environment outside the repository.
@@ -20,7 +20,7 @@ and TRANSCRIPT_BATCH_KEY to the same private random value configured in Function
 Restart Next.js after changing configuration. Keep the Next server local.
 Save reviewed transcript publishes the aligned transcript; the reader plays its exact intervals.
 
-Choose Chinese and enable precise processing before downloading. Choose Process / resume.
+Choose Chinese or French and enable precise processing before downloading. French keeps single spaces between words. Choose Process / resume.
 Audio stays local during analysis. Text, cue identifiers, context and pause hints go to
 the analysis module and the existing model provider, including its configured fallback.
 Without Python, the analysis uses estimated cue timings. Without analysis configuration,

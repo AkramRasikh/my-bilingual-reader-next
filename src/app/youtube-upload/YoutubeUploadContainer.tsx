@@ -8,6 +8,7 @@ import YoutubeUploadTranscript from './YoutubeUploadTranscript';
 import YoutubeUploadAudioEl from './YoutubeUploadAudioEl';
 import YoutubeUploadFormatDialog from './YoutubeUploadFormatDialog';
 import YoutubeUploadRemoveSlashH from './YoutubeUploadRemoveSlashH';
+import YoutubeUploadSteps from './YoutubeUploadSteps';
 
 const YoutubeUploadContainer = () => {
   const { sourceCues, videoTitleState, transcriptState, publicAudioUrlState } =
@@ -45,6 +46,7 @@ const YoutubeUploadContainer = () => {
         )
       )}
       <YoutubeUploadFormatDialog />
+      <YoutubeUploadSteps />
     </div>
   );
 };

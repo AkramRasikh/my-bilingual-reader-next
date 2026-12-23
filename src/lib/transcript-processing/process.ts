@@ -4,6 +4,7 @@ import {
   requestFor,
   type Batch,
   type Analysis,
+  type PreciseLanguage,
 } from './pipeline';
 
 class BatchFailure extends Error {
@@ -37,6 +38,7 @@ export async function processBatches(
   signal: AbortSignal,
   report: (state: Batch[], progress: string) => void,
   only?: number,
+  language: PreciseLanguage = 'chinese',
 ) {
   const batches = initial.slice();
   const pending = batches.flatMap(({ cues, tokens }, index) =>
@@ -58,7 +60,7 @@ export async function processBatches(
     try {
       const response = await post(
         'alignTranscript',
-        { language: 'chinese', audio, windows: pending },
+        { language, audio, windows: pending },
         signal,
       );
       const reader = response
@@ -110,6 +112,7 @@ export async function processBatches(
         b,
         batches[i - 1]?.cues.at(-1)?.text,
         batches[i + 1]?.cues[0].text,
+        language,
       );
       const analyse = async (input: typeof request): Promise<Analysis[]> => {
         const response = await post('analyseTranscriptBatch', input, signal);

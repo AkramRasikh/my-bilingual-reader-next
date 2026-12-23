@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   active,
   assemble,
+  isPreciseLanguage,
   isUnanalysed,
   publish,
   windows,
@@ -39,8 +40,17 @@ export default function PreciseReview() {
     loading,
     setLoading,
     formatSelectionRequired,
+    setPreciseProgress,
   } = useYoutubeUpload();
-  const key = 'zh-alignment-v1:' + sourceForm?.url + audio;
+  const language = isPreciseLanguage(sourceForm?.language)
+    ? sourceForm.language
+    : 'chinese';
+  const spaced = language !== 'chinese';
+  // Chinese keeps its original prefix so existing drafts still restore.
+  const key =
+    (spaced ? language + '-alignment-v1:' : 'zh-alignment-v1:') +
+    sourceForm?.url +
+    audio;
   const [batches, setBatches] = useState<Batch[]>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(key) ?? 'null') as
@@ -53,7 +63,10 @@ export default function PreciseReview() {
       )
         return saved;
     } catch {}
-    return windows(sourceCues).map((b) => ({ ...b, rows: assemble(b) }));
+    return windows(sourceCues, language).map((b) => ({
+      ...b,
+      rows: assemble(b),
+    }));
   });
   const [status, setStatus] = useState('Ready to align and analyse');
   const [busy, setBusy] = useState(false);
@@ -125,7 +138,14 @@ export default function PreciseReview() {
     job.current = controller;
     setBusy(true);
     try {
-      await processBatches(batches, audio, controller.signal, save, index);
+      await processBatches(
+        batches,
+        audio,
+        controller.signal,
+        save,
+        index,
+        language,
+      );
       if (controller.signal.aborted) setStatus('Stopped. Resume to continue.');
     } catch (e) {
       setStatus(String(e));
@@ -152,10 +172,15 @@ export default function PreciseReview() {
     const cuts = split ? [row.start, split, stop] : [row.start, stop];
     const text = Array.from(b.cues.map((c) => c.text).join(''));
     const offset = b.cues[0].start;
+    // A split in a spaced language falls on a space: start the next row after it.
+    const skipSpace = (at: number) => {
+      while (at < stop && /\s/u.test(text[at - offset])) at++;
+      return at;
+    };
     const replacement = cuts.slice(1).map((end, j) => ({
-      start: cuts[j],
+      start: skipSpace(cuts[j]),
       end,
-      targetLang: text.slice(cuts[j] - offset, end - offset).join(''),
+      targetLang: text.slice(skipSpace(cuts[j]) - offset, end - offset).join(''),
       baseLang: '',
       vocab: [],
     }));
@@ -202,10 +227,20 @@ export default function PreciseReview() {
   const pageIndex = Math.min(lastPage, page);
   const missing = rows.filter((r) => r.review).length;
   const unanalysed = rows.filter(isUnanalysed).length;
+  // Feeds the step guide; counts change only as batches finish or rows are edited.
+  useEffect(() => {
+    setPreciseProgress({
+      rows: rows.length,
+      toReview: missing,
+      unanalysed,
+      busy,
+    });
+  }, [setPreciseProgress, rows.length, missing, unanalysed, busy]);
   return (
     <section className='w-lg space-y-3 rounded-lg border p-4 text-sm [&_button]:rounded [&_button]:border [&_button]:px-2 [&_button]:py-1 [&_button:disabled]:opacity-40 [&_input]:border-b'>
       <h2 className='font-semibold'>
-        Chinese transcript · {rows.length} utterances · {missing} to review
+        <span className='capitalize'>{language}</span> transcript ·{' '}
+        {rows.length} utterances · {missing} to review
         {unanalysed > 0 && (
           <span className='text-amber-800'>
             {' '}
@@ -458,13 +493,22 @@ export default function PreciseReview() {
                           <option disabled value=''>
                             Split after…
                           </option>
-                          {Array.from(r.targetLang)
-                            .slice(0, -1)
-                            .map((c, k) => (
-                              <option key={k} value={r.start + k + 1}>
-                                {k + 1} · {c}
-                              </option>
-                            ))}
+                          {Array.from(r.targetLang).map((c, k, all) =>
+                            spaced ? (
+                              // Split at each space, after the word before it.
+                              c === ' ' && (
+                                <option key={k} value={r.start + k}>
+                                  …{all.slice(Math.max(0, k - 20), k).join('')}
+                                </option>
+                              )
+                            ) : (
+                              k < all.length - 1 && (
+                                <option key={k} value={r.start + k + 1}>
+                                  {k + 1} · {c}
+                                </option>
+                              )
+                            ),
+                          )}
                         </select>
                         {r.review && (
                           <button
