@@ -60,6 +60,10 @@ export interface Vocab {
   surfaceForm: string;
   /** Chinese only: 1–6, 7 for 7–9, null when not in the HSK list. */
   hskLevel?: number | null;
+  /** Japanese only: 5–1, 0 for grammar, null when unlisted. Never saved. */
+  jlptLevel?: number | null;
+  /** Japanese only: generated reading, used when transliteration is missing. Never saved. */
+  romaji?: string;
 }
 
 export interface Snippet {

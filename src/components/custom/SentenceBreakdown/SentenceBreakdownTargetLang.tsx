@@ -1,13 +1,11 @@
 import getColorByIndex from '@/utils/get-color-by-index';
 import SentenceBreakdownHover from './SentenceBreakdownHover';
 import SentenceBreakdownTargetLangWord from './SentenceBreakdownTargetLangWord';
-import { arabic, chinese, isTrimmedLang } from '@/app/languages';
+import { arabic, isTrimmedLang } from '@/app/languages';
 import clsx from 'clsx';
-import {
-  isHskLevelHidden,
-  useHiddenHskLevels,
-} from '@/app/hsk/hidden-hsk-levels';
-import { pinyinByWord, WordWithPinyin } from '@/app/hsk/word-pinyin';
+import { useIsDefinitionHidden } from '@/app/word-levels/hidden-definitions';
+import { readingsByWord } from '@/app/word-levels/word-readings';
+import { WordWithPinyin } from '@/app/hsk/word-pinyin';
 
 const SentenceBreakdownTargetLang = ({
   vocab,
@@ -19,13 +17,14 @@ const SentenceBreakdownTargetLang = ({
   handleBreakdownSentence,
   showPinyin,
 }) => {
-  const hiddenHskLevels = useHiddenHskLevels();
+  const isDefinitionHidden = useIsDefinitionHidden();
   const isArabic = languageSelectedState === arabic;
   const addSpace = !isTrimmedLang(languageSelectedState);
-  const readings =
-    showPinyin && languageSelectedState === chinese
-      ? pinyinByWord(vocab, hiddenHskLevels)
-      : [];
+  const readings = showPinyin
+    ? readingsByWord(vocab, languageSelectedState).map((reading, index) =>
+        isDefinitionHidden(vocab[index]) ? '' : reading,
+      )
+    : [];
 
   return (
     <ul
@@ -33,14 +32,15 @@ const SentenceBreakdownTargetLang = ({
       className={clsx('flex flex-wrap', isArabic ? 'text-right' : '')}
       dir={isArabic ? 'rtl' : 'ltr'}
     >
-      {vocab.map(({ surfaceForm, meaning, sentenceId, hskLevel }, index) => {
+      {vocab.map((word, index) => {
+        const { surfaceForm, meaning, sentenceId } = word;
         const wordIsSaved = thisSentencesSavedWords?.some(
           (item) =>
             item.surfaceForm === surfaceForm || item.baseForm === surfaceForm,
         );
 
         const color = getColorByIndex(index);
-        const definitionHidden = isHskLevelHidden(hiddenHskLevels, hskLevel);
+        const definitionHidden = isDefinitionHidden(word);
 
         return (
           <li

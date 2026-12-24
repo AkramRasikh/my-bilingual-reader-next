@@ -2,18 +2,16 @@
 
 import type { MouseEvent } from 'react';
 import CaptionDragHandle from './CaptionDragHandle';
-import { chinese, isTrimmedLang, LanguageEnum } from '@/app/languages';
+import { isTrimmedLang, LanguageEnum } from '@/app/languages';
 import { type HandleSaveWordCallTypes } from '@/app/Providers/FetchDataProvider';
 import { Vocab } from '@/app/types/content-types';
 import SentenceBreakdownHover from '@/components/custom/SentenceBreakdown/SentenceBreakdownHover';
 import SentenceBreakdownTargetLangWord from '@/components/custom/SentenceBreakdown/SentenceBreakdownTargetLangWord';
 import getColorByIndex from '@/utils/get-color-by-index';
-import {
-  hiddenDefinitionStyle,
-  isHskLevelHidden,
-  useHiddenHskLevels,
-} from '@/app/hsk/hidden-hsk-levels';
-import { pinyinByWord, WordWithPinyin } from '@/app/hsk/word-pinyin';
+import { hiddenDefinitionStyle } from '@/app/hsk/hidden-hsk-levels';
+import { useIsDefinitionHidden } from '@/app/word-levels/hidden-definitions';
+import { readingsByWord } from '@/app/word-levels/word-readings';
+import { WordWithPinyin } from '@/app/hsk/word-pinyin';
 import { useRevealedWords } from './useRevealedWords';
 import { PhraseBreakdownPiece } from './find-breakdown-pieces-for-phrase';
 import {
@@ -29,6 +27,9 @@ export type BreakdownSavedWord = {
 export type BreakdownPiece = PhraseBreakdownPiece & {
   meaning?: string;
   hskLevel?: number | null;
+  jlptLevel?: number | null;
+  transliteration?: string;
+  romaji?: string;
   /** Its hidden definition was clicked open. */
   revealed?: boolean;
 };
@@ -182,12 +183,11 @@ export function ColoredPhraseBreakdown({
   activeIndex?: number;
   onToggleRevealed?: (index: number) => void;
 }) {
-  const hiddenHskLevels = useHiddenHskLevels();
+  const isDefinitionHidden = useIsDefinitionHidden();
   const addSpace = !isTrimmedLang(languageSelectedState as LanguageEnum);
-  const readings =
-    languageSelectedState === chinese
-      ? pinyinByWord(pieces, hiddenHskLevels)
-      : [];
+  const readings = readingsByWord(pieces, languageSelectedState).map(
+    (reading, index) => (isDefinitionHidden(pieces[index]) ? '' : reading),
+  );
 
   return (
     <span
@@ -208,10 +208,7 @@ export function ColoredPhraseBreakdown({
             <BreakdownWord
               piece={piece}
               active={piece.index === activeIndex}
-              definitionHidden={isHskLevelHidden(
-                hiddenHskLevels,
-                piece.hskLevel,
-              )}
+              definitionHidden={isDefinitionHidden(piece)}
               addSpace={addSpace}
               wordsState={wordsState}
               onSavePiece={onSavePiece}
@@ -266,7 +263,7 @@ const ReviewSentenceOverlayText = ({
   wordsState,
   onSaveWord,
 }: ReviewSentenceOverlayTextProps) => {
-  const hiddenHskLevels = useHiddenHskLevels();
+  const isDefinitionHidden = useIsDefinitionHidden();
   const english = reviewSentenceEnglish(baseLang, meaning);
   const openedBreakdownMeaning = showBreakdown
     ? reviewSentenceMeaning(meaning)
@@ -283,6 +280,9 @@ const ReviewSentenceOverlayText = ({
             surfaceForm,
             index,
             hskLevel: item.hskLevel,
+            jlptLevel: item.jlptLevel,
+            transliteration: item.transliteration,
+            romaji: item.romaji,
             meaning:
               pieceMeaning && pieceMeaning.toLowerCase() !== 'n/a'
                 ? pieceMeaning
@@ -296,8 +296,7 @@ const ReviewSentenceOverlayText = ({
     showBreakdown ? pieces : [],
   );
   const wordMeanings = visiblePieces.filter(
-    (piece) =>
-      piece.meaning && !isHskLevelHidden(hiddenHskLevels, piece.hskLevel),
+    (piece) => piece.meaning && !isDefinitionHidden(piece),
   );
   const onSavePiece = breakdownPieceSaveHandler({
     onSaveWord,

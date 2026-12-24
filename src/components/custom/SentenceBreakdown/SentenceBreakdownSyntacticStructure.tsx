@@ -1,20 +1,17 @@
 import clsx from 'clsx';
 import getColorByIndex from '@/utils/get-color-by-index';
-import {
-  isHskLevelHidden,
-  useHiddenHskLevels,
-} from '@/app/hsk/hidden-hsk-levels';
+import { useIsDefinitionHidden } from '@/app/word-levels/hidden-definitions';
 
 const SentenceBreakdownSyntacticStructure = ({ vocab, hoveredXStates }) => {
-  const hiddenHskLevels = useHiddenHskLevels();
+  const isDefinitionHidden = useIsDefinitionHidden();
 
   return (
     <ul
       data-testid='sentence-breakdown-structure'
       className='flex flex-wrap gap-1'
     >
-      {vocab.map(({ meaning, hskLevel }, index) => {
-        if (isHskLevelHidden(hiddenHskLevels, hskLevel)) return null;
+      {vocab.map(({ meaning, hskLevel, jlptLevel }, index) => {
+        if (isDefinitionHidden({ hskLevel, jlptLevel })) return null;
         const isInHoveredState = hoveredXStates === index;
 
         return (
