@@ -1,38 +1,47 @@
 import clsx from 'clsx';
 import getColorByIndex from '@/utils/get-color-by-index';
+import {
+  isHskLevelHidden,
+  useHiddenHskLevels,
+} from '@/app/hsk/hidden-hsk-levels';
 
-const SentenceBreakdownSyntacticStructure = ({ vocab, hoveredXStates }) => (
-  <ul
-    data-testid='sentence-breakdown-structure'
-    className='flex flex-wrap gap-1'
-  >
-    {vocab.map(({ meaning }, index) => {
-      const isInHoveredState = hoveredXStates === index;
+const SentenceBreakdownSyntacticStructure = ({ vocab, hoveredXStates }) => {
+  const hiddenHskLevels = useHiddenHskLevels();
 
-      return (
-        <li
-          key={index}
-          id={`structure-${index}`}
-          className={clsx(
-            isInHoveredState
-              ? 'border-neutral-900 border-[1px] rounded font-bold'
-              : '',
-          )}
-        >
-          <div
-            className='flex gap-0.5 flex-col'
-            style={{
-              color: getColorByIndex(index),
-            }}
+  return (
+    <ul
+      data-testid='sentence-breakdown-structure'
+      className='flex flex-wrap gap-1'
+    >
+      {vocab.map(({ meaning, hskLevel }, index) => {
+        if (isHskLevelHidden(hiddenHskLevels, hskLevel)) return null;
+        const isInHoveredState = hoveredXStates === index;
+
+        return (
+          <li
+            key={index}
+            id={`structure-${index}`}
+            className={clsx(
+              isInHoveredState
+                ? 'border-neutral-900 border-[1px] rounded font-bold'
+                : '',
+            )}
           >
-            <span className='m-auto' style={{ fontSize: 12 }}>
-              {meaning}
-            </span>
-          </div>
-        </li>
-      );
-    })}
-  </ul>
-);
+            <div
+              className='flex gap-0.5 flex-col'
+              style={{
+                color: getColorByIndex(index),
+              }}
+            >
+              <span className='m-auto' style={{ fontSize: 12 }}>
+                {meaning}
+              </span>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+};
 
 export default SentenceBreakdownSyntacticStructure;

@@ -5,6 +5,7 @@ import {
   HoverCardTrigger,
 } from '@/components/ui/hover-card';
 import { Button } from '@/components/ui/button';
+import { hiddenDefinitionStyle } from '@/app/hsk/hidden-hsk-levels';
 
 const SentenceBreakdownHover = ({
   handleSaveFunc,
@@ -14,12 +15,16 @@ const SentenceBreakdownHover = ({
   wordIsSaved,
   handleBreakdownSentence,
   sentenceId,
+  definitionHidden = false,
+  closeOnClick = false,
 }) => {
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const openedByTouchRef = useRef(false);
   const lastTouchToggleAtRef = useRef(Number.NEGATIVE_INFINITY);
   const ignoreDismissUntilRef = useRef(0);
+  // After a click the buttons stay away until the mouse leaves the word.
+  const clickedRef = useRef(false);
   const triggerRef = useRef<HTMLSpanElement>(null);
   const placeholder = meaning === 'n/a';
 
@@ -34,6 +39,7 @@ const SentenceBreakdownHover = ({
   };
 
   const handleOpenChange = (nextOpen: boolean) => {
+    if (nextOpen && clickedRef.current) return;
     if (openedByTouchRef.current && !nextOpen) {
       return;
     }
@@ -63,6 +69,12 @@ const SentenceBreakdownHover = ({
       openedByTouchRef.current = true;
       return true;
     });
+  };
+
+  const handleTriggerClick = () => {
+    if (!closeOnClick || openedByTouchRef.current) return;
+    clickedRef.current = true;
+    setOpen(false);
   };
 
   const handleTriggerPointerDown = (event: React.PointerEvent) => {
@@ -112,6 +124,7 @@ const SentenceBreakdownHover = ({
     return (
       <span
         className={`text-black relative select-text shadow-md ${handleBreakdownSentence ? 'cursor-pointer' : ''} ${loading ? 'opacity-50' : ''}`}
+        style={definitionHidden ? hiddenDefinitionStyle(color) : undefined}
         onDoubleClick={handleDoubleClick}
       >
         {surfaceForm}
@@ -155,11 +168,17 @@ const SentenceBreakdownHover = ({
           ref={triggerRef}
           className='cursor-pointer'
           data-testid='sentence-breakdown-hover-trigger'
-          style={{
-            color,
-          }}
+          style={
+            definitionHidden
+              ? hiddenDefinitionStyle(color, wordIsSaved)
+              : { color }
+          }
           onPointerDownCapture={handleTriggerPointerDown}
           onTouchStart={handleTriggerTouchStart}
+          onClick={handleTriggerClick}
+          onPointerLeave={() => {
+            clickedRef.current = false;
+          }}
         >
           {surfaceForm}
         </span>

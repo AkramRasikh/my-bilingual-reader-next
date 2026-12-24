@@ -35,7 +35,7 @@ describe('ReviewSentenceOverlayText', () => {
     expect(base).toHaveTextContent('I really want to see it');
     expect(base).toHaveClass(PLAYBACK_CAPTION_SECONDARY_TEXT_CLASS);
     expect(
-      screen.queryByTestId('learning-screen-review-sentence-pinyin'),
+      screen.queryByTestId('word-pinyin'),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByTestId('sentence-breakdown-hover-trigger'),
@@ -91,7 +91,7 @@ describe('ReviewSentenceOverlayText', () => {
       screen.getByTestId('learning-screen-review-sentence-target-lang'),
     ).toHaveTextContent('好想在现场');
     expect(
-      screen.queryByTestId('learning-screen-review-sentence-pinyin'),
+      screen.queryByTestId('word-pinyin'),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByTestId('learning-screen-review-sentence-word-meanings'),
@@ -99,9 +99,37 @@ describe('ReviewSentenceOverlayText', () => {
     expect(
       screen.queryByTestId('sentence-breakdown-hover-trigger'),
     ).not.toBeInTheDocument();
-    expect(
+    expect(screen.getByTestId('caption-drag-handle')).toContainElement(
       screen.getByTestId('learning-screen-review-sentence-breakdown-mark'),
-    ).toHaveClass('left-1', 'text-[10px]');
+    );
+  });
+
+  it('shows a hidden definition while its word is clicked open', () => {
+    render(
+      <ReviewSentenceOverlayText
+        targetLang='我在'
+        baseLang='I am here'
+        showEnglish
+        vocab={[
+          { surfaceForm: '我', meaning: 'me', hskLevel: 1 },
+          { surfaceForm: '在', meaning: 'at', hskLevel: 1 },
+        ]}
+        sentenceStructure='subject + verb'
+        languageSelectedState={chinese}
+        showBreakdown
+        sentenceId='sentence-1'
+        onSaveWord={jest.fn()}
+      />,
+    );
+    expect(screen.queryByText('me')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('我'));
+    expect(screen.getByText('me')).toBeInTheDocument();
+    expect(screen.getAllByTestId('word-pinyin')).toHaveLength(1);
+    expect(screen.queryByText('at')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('我'));
+    expect(screen.queryByText('me')).not.toBeInTheDocument();
   });
 
   it('shows colored pieces, pinyin, then English for a broken-down Chinese sentence', () => {
@@ -120,29 +148,23 @@ describe('ReviewSentenceOverlayText', () => {
     const target = screen.getByTestId(
       'learning-screen-review-sentence-target-lang',
     );
-    const pieces = target.querySelectorAll('span');
-    expect(pieces).toHaveLength(3);
-    expect(pieces[0]).toHaveTextContent('好想');
-    expect(pieces[0]).toHaveStyle({ color: '#1f77b4' });
-    expect(pieces[1]).toHaveStyle({ color: '#ff7f0e' });
+    expect(screen.getByText('好想')).toHaveStyle({ color: '#1f77b4' });
+    expect(screen.getByText('在')).toHaveStyle({ color: '#ff7f0e' });
 
-    const pinyinLine = screen.getByTestId(
-      'learning-screen-review-sentence-pinyin',
-    );
-    const pinyinParts = pinyinLine.querySelectorAll('span');
-    expect(pinyinParts).toHaveLength(3);
-    expect(pinyinParts[0]).toHaveStyle({ color: '#1f77b4' });
-    expect(pinyinParts[0].textContent).toBe(
+    // Each word's pinyin sits directly under it, in the same colour.
+    const readings = screen.getAllByTestId('word-pinyin');
+    expect(readings).toHaveLength(3);
+    expect(readings[0]).toHaveStyle({ color: '#1f77b4' });
+    expect(readings[0].textContent).toBe(
       pinyin('好想', { toneType: 'symbol', separator: '\u2009' }),
     );
-    expect(pinyinParts[1]).toHaveStyle({ color: '#ff7f0e' });
-    expect(pinyinParts[1].textContent).toContain(
-      pinyin('在', { toneType: 'symbol', separator: '\u2009' }),
-    );
+    expect(readings[0].previousElementSibling).toHaveTextContent('好想');
+    expect(readings[1]).toHaveStyle({ color: '#ff7f0e' });
+    expect(readings[1].previousElementSibling).toHaveTextContent('在');
     const meanings = screen.getByTestId(
       'learning-screen-review-sentence-word-meanings',
     );
-    expect(pinyinLine.nextElementSibling).toBe(meanings);
+    expect(target.nextElementSibling).toBe(meanings);
     expect(meanings).toHaveTextContent('really want to');
     expect(meanings.nextElementSibling).toHaveAttribute(
       'data-testid',
@@ -292,7 +314,6 @@ describe('ReviewSentenceOverlayText', () => {
         ]}
         languageSelectedState={chinese}
         testId='breakdown-chip'
-        pinyinTestId='breakdown-chip-pinyin'
         chip
       />,
     );
@@ -301,7 +322,7 @@ describe('ReviewSentenceOverlayText', () => {
     for (const className of PLAYBACK_CAPTION_PLATE_CLASS.split(' ')) {
       expect(chip).toHaveClass(className);
     }
-    expect(chip.querySelector('span')).toHaveStyle({ color: '#1f77b4' });
+    expect(screen.getByText('好想')).toHaveStyle({ color: '#1f77b4' });
   });
 
   it('hides pinyin for a non-Chinese breakdown', () => {
@@ -318,7 +339,7 @@ describe('ReviewSentenceOverlayText', () => {
     );
 
     expect(
-      screen.queryByTestId('learning-screen-review-sentence-pinyin'),
+      screen.queryByTestId('word-pinyin'),
     ).not.toBeInTheDocument();
     expect(
       screen.getByTestId('learning-screen-review-sentence-base-lang'),

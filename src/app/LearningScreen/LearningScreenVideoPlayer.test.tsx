@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { chinese } from '@/app/languages';
 import LearningScreenVideoPlayer from './LearningScreenVideoPlayer';
+import { startCaptionDrag } from './captionPosition';
 
 const mockLearningScreenState = {
   ref: { current: null },
@@ -118,38 +119,102 @@ describe('LearningScreenVideoPlayer sentence loop indicator', () => {
   });
 });
 
-describe('caption lift stepper', () => {
-  it('steps the transcript from the bottom toward the midpoint by 10%', () => {
-    renderPlayer();
-
-    const raise = screen.getByRole('button', { name: 'Raise transcript' });
-    const lower = screen.getByRole('button', { name: 'Lower transcript' });
-    const percent = screen.getByTestId('caption-lift-percent');
-
-    expect(percent.textContent).toBe('0');
-    expect(lower).toBeDisabled();
-    const control = screen.getByTestId('caption-lift-control');
-    const video = document.querySelector('video');
-    expect(control).not.toHaveClass('absolute');
-    expect(video?.parentElement).not.toContainElement(control);
-    expect(video?.parentElement?.parentElement?.previousElementSibling).toContainElement(
-      control,
-    );
-
-    fireEvent.click(raise);
-    expect(percent.textContent).toBe('10');
-    expect(lower).toBeEnabled();
-
-    for (let step = 0; step < 9; step += 1) {
-      fireEvent.click(raise);
+if (typeof DOMRect === 'undefined') {
+  globalThis.DOMRect = class {
+    constructor(
+      public left: number,
+      public top: number,
+      public width: number,
+      public height: number,
+    ) {}
+    get right() {
+      return this.left + this.width;
     }
-    expect(percent.textContent).toBe('100');
-    expect(raise).toBeDisabled();
+    get bottom() {
+      return this.top + this.height;
+    }
+  } as unknown as typeof DOMRect;
+}
 
-    fireEvent.click(raise);
-    expect(percent.textContent).toBe('100');
+describe('caption position', () => {
+  it('can be reset beside the video once the caption was dragged', () => {
+    const { container } = renderPlayer();
+    const reset = screen.getByRole('button', { name: 'Reset caption position' });
+    expect(reset).toBeDisabled();
 
-    fireEvent.click(lower);
-    expect(percent.textContent).toBe('90');
+    // Stand-in for a caption plate, which is mocked away here.
+    const plate = document.createElement('div');
+    const area = container.querySelector<HTMLElement>('[data-video-area]')!;
+    plate.dataset.captionPlate = '';
+    area.appendChild(plate);
+    const box = (left: number, top: number, width: number, height: number) =>
+      () => new DOMRect(left, top, width, height);
+    area.getBoundingClientRect = box(0, 0, 1000, 500);
+    plate.getBoundingClientRect = box(300, 400, 400, 50);
+    const drag = (dx: number, dy: number) =>
+      act(() => {
+        startCaptionDrag({
+          button: 0,
+          pointerId: 1,
+          clientX: 500,
+          clientY: 420,
+          currentTarget: plate,
+        } as unknown as React.PointerEvent<HTMLElement>);
+        for (const type of ['pointermove', 'pointerup']) {
+          window.dispatchEvent(
+            Object.assign(new Event(type), {
+              pointerId: 1,
+              clientX: 500 + dx,
+              clientY: 420 + dy,
+            }),
+          );
+        }
+      });
+
+    drag(100, -200);
+    expect(localStorage.getItem('caption-position')).toBe('{"x":10,"y":-40}');
+    expect(reset).toBeEnabled();
+
+    fireEvent.click(reset);
+    expect(localStorage.getItem('caption-position')).toBeNull();
+    expect(reset).toBeDisabled();
+
+    // Never past the edges of the video.
+    drag(5000, 5000);
+    expect(localStorage.getItem('caption-position')).toBe('{"x":30,"y":10}');
+    fireEvent.click(reset);
+  });
+});
+
+describe('caption text size control', () => {
+  it('scales the caption text and remembers the choice', () => {
+    localStorage.clear();
+    const { unmount } = renderPlayer();
+    const area = document.querySelector('video')?.parentElement;
+    expect(area?.style.getPropertyValue('--caption-scale')).toBe('1.25');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Larger caption text' }));
+    expect(screen.getByTestId('caption-text-size-percent').textContent).toBe(
+      '150',
+    );
+    expect(area?.style.getPropertyValue('--caption-scale')).toBe('1.5');
+
+    unmount();
+    renderPlayer();
+    expect(screen.getByTestId('caption-text-size-percent').textContent).toBe(
+      '150',
+    );
+    for (let step = 0; step < 6; step += 1) {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Smaller caption text' }),
+      );
+    }
+    expect(screen.getByTestId('caption-text-size-percent').textContent).toBe(
+      '75',
+    );
+    expect(
+      screen.getByRole('button', { name: 'Smaller caption text' }),
+    ).toBeDisabled();
+    localStorage.clear();
   });
 });

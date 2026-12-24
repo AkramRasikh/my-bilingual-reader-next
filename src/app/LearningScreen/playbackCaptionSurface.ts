@@ -1,3 +1,11 @@
+/**
+ * Text size of captions and the sentence under review: 16px at 100%, set with
+ * the A−/A+ control beside the player. Everything inside is sized in em, so it
+ * all scales together.
+ */
+export const CAPTION_TEXT_SIZE_CLASS =
+  'text-[length:calc(1rem*var(--caption-scale,1))]';
+
 export const PLAYBACK_CAPTION_PLATE_CLASS =
   'rounded-md bg-black/70 text-center text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]';
 

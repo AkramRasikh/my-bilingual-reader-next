@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { pinyin } from 'pinyin-pro';
 import { chinese, french } from '@/app/languages';
 import getColorByIndex from '@/utils/get-color-by-index';
+import { CAPTION_TEXT_SIZE_CLASS } from './playbackCaptionSurface';
 import LearningScreenPlaybackCaptions, {
   PlaybackCaptionStack,
 } from './LearningScreenPlaybackCaptions';
@@ -68,21 +69,6 @@ describe('PlaybackCaptionStack', () => {
     expect(captions.style.bottom).toBe('');
   });
 
-  it('moves the caption bottom edge to the video midpoint at 100%', () => {
-    render(
-      <PlaybackCaptionStack
-        previous={null}
-        current={current}
-        showEnglish={false}
-        liftPercent={100}
-      />,
-    );
-
-    expect(screen.getByTestId('playback-captions').style.bottom).toBe(
-      'calc(0.5rem * 0 + 50% * 1)',
-    );
-  });
-
   it('shows only the playing sentence, with English underneath', () => {
     render(
       <PlaybackCaptionStack
@@ -102,7 +88,7 @@ describe('PlaybackCaptionStack', () => {
       'this sentence',
     );
     expect(screen.getByTestId('playback-caption-current-base')).toHaveClass(
-      'text-xs',
+      'text-[0.75em]',
     );
   });
 
@@ -449,20 +435,17 @@ describe('PlaybackCaptionStack', () => {
       />,
     );
 
-    expect(screen.getByTestId('playback-caption-current-target')).toHaveTextContent(
-      '你好世界',
-    );
+    // Each definition is a label on its word: English first, then pinyin.
+    const labels = screen.getAllByTestId('caption-label');
+    expect(labels).toHaveLength(1);
     const helloPinyin = pinyin('你好', { toneType: 'symbol', separator: ' ' });
-    const worldPinyin = pinyin('世界', { toneType: 'symbol', separator: ' ' });
-    expect(screen.getByTestId('playback-caption-current-pinyin')).toHaveTextContent(
-      `${helloPinyin} ${worldPinyin}`,
-    );
-    const meanings = screen.getByTestId('playback-caption-current-word-meanings');
-    expect(meanings).toHaveTextContent('hello');
-    expect(meanings).not.toHaveTextContent('n/a');
-    expect(meanings.querySelector('span')).toHaveStyle({
-      color: getColorByIndex(0),
-    });
+    expect(labels[0]).toHaveTextContent(`hello${helloPinyin}`);
+    expect(labels[0]).toHaveStyle({ color: getColorByIndex(0) });
+    expect(labels[0].parentElement).toHaveTextContent(/^你好/);
+    expect(screen.getByText('世界')).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('playback-caption-current-word-meanings'),
+    ).not.toBeInTheDocument();
     expect(screen.getByTestId('playback-caption-current-base')).toHaveTextContent(
       'a greeting',
     );
@@ -574,7 +557,7 @@ describe('PlaybackCaptionStack', () => {
       />,
     );
 
-    expect(screen.queryByTestId('playback-caption-current-pinyin')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('word-pinyin')).not.toBeInTheDocument();
     expect(screen.getByTestId('playback-caption-current-word-meanings')).toHaveTextContent(
       'hello',
     );
@@ -600,7 +583,7 @@ describe('PlaybackCaptionStack', () => {
     const mark = screen.getByTestId('playback-caption-current-breakdown-mark');
     expect(plate).toContainElement(mark);
     expect(mark).toHaveTextContent('🧱');
-    expect(mark).toHaveClass('left-1', 'text-[10px]', 'opacity-70');
+    expect(screen.getByTestId('caption-drag-handle')).toContainElement(mark);
   });
 
   it('leaves the brick off a caption that has not been broken down', () => {
@@ -611,6 +594,8 @@ describe('PlaybackCaptionStack', () => {
     expect(
       screen.queryByTestId('playback-caption-current-breakdown-mark'),
     ).not.toBeInTheDocument();
+    // It can still be moved.
+    expect(screen.getByTestId('caption-drag-handle')).toBeInTheDocument();
   });
 
   it('renders nothing when there is no current sentence', () => {
@@ -635,7 +620,7 @@ describe('PlaybackCaptionStack', () => {
     ).not.toBeInTheDocument();
     expect(
       screen.getByTestId('playback-caption-current-target').parentElement,
-    ).toHaveClass('text-base');
+    ).toHaveClass(CAPTION_TEXT_SIZE_CLASS);
   });
 
   it('replaces the playing sentence instead of keeping the previous one on screen', () => {
@@ -733,13 +718,5 @@ describe('LearningScreenPlaybackCaptions', () => {
       originalContext: 'My video',
       time: 4,
     });
-  });
-
-  it('raises the playing caption with the session lift', () => {
-    render(<LearningScreenPlaybackCaptions captionLiftPercent={40} />);
-
-    expect(screen.getByTestId('playback-captions').style.bottom).toBe(
-      'calc(0.5rem * 0.6 + 50% * 0.4)',
-    );
   });
 });

@@ -35,6 +35,7 @@ import {
 import useFetchInitData from './useFetchInitData';
 import { useRouter } from 'next/navigation';
 import { LanguageEnum } from '../languages';
+import { addHskLevels, withoutHskLevels } from '../hsk/hsk-level';
 import { SentenceTypes } from '../types/sentence-types';
 import { WordTypes } from '../types/word-types';
 import { ContentTranscriptTypes, Snippet } from '../types/content-types';
@@ -238,7 +239,16 @@ export function FetchDataProvider({ children }: FetchDataProviderProps) {
   const [hasFetchedDataState, setHasFetchedDataState] = useState(false);
   const [hasFetchInitErrorState, setHasFetchInitErrorState] = useState(false);
   const [sentencesState, dispatchSentences] = useReducer(sentencesReducer, []);
-  const [contentState, dispatchContent] = useReducer(contentReducer, []);
+  // Chinese vocab gets its HSK level here, at runtime. It is never sent to the DB.
+  const [contentState, dispatchContent] = useReducer(
+    (state: ContentStateTypes[], action: ContentAction) => {
+      const next = contentReducer(state, action);
+      return languageSelectedState === LanguageEnum.Chinese
+        ? addHskLevels(next)
+        : next;
+    },
+    [],
+  );
   const [wordsState, dispatchWords] = useReducer(wordsReducer, []);
   const [wordsToReviewOnMountState, setWordsToReviewOnMountState] = useState(0);
   const [toastMessageState, setToastMessageState] = useState('');
@@ -457,7 +467,7 @@ export function FetchDataProvider({ children }: FetchDataProviderProps) {
         body: {
           language: languageSelectedState,
           contentId,
-          snippetData,
+          snippetData: withoutHskLevels(snippetData),
         },
       })) as Snippet;
 

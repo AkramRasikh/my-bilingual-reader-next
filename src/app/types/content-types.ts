@@ -58,6 +58,8 @@ export interface Vocab {
   endEstimated?: boolean;
   meaning: string;
   surfaceForm: string;
+  /** Chinese only: 1–6, 7 for 7–9, null when not in the HSK list. */
+  hskLevel?: number | null;
 }
 
 export interface Snippet {

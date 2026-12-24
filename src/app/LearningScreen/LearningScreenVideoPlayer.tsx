@@ -10,8 +10,7 @@ import LearningScreenSnippetCoverageDot from './LearningScreenSnippetCoverageDot
 import useLearningScreen from './useLearningScreen';
 import { LanguageEnum } from '../languages';
 import {
-  ChevronDown,
-  ChevronUp,
+  RotateCcw,
   Loader2,
   Maximize2,
   Pause,
@@ -22,7 +21,8 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
-import { stepCaptionLift } from './captionLift';
+import { resetCaptionPosition, useCaptionPosition } from './captionPosition';
+import { useCaptionTextSize } from './captionTextSize';
 function formatPlaybackTime(seconds: number) {
   if (!Number.isFinite(seconds) || seconds < 0) {
     return '0:00';
@@ -44,32 +44,49 @@ type LearningScreenVideoPlayerProps = {
   isRightPanelOpen: boolean;
 };
 
-function CaptionLiftControl({
+function CaptionPositionReset() {
+  const { x, y } = useCaptionPosition();
+  return (
+    <Button
+      type='button'
+      size='icon'
+      variant='ghost'
+      className='size-6 rounded-full bg-black/55 text-white hover:bg-black/70 hover:text-white'
+      aria-label='Reset caption position'
+      title='Reset caption position'
+      disabled={!x && !y}
+      onClick={resetCaptionPosition}
+    >
+      <RotateCcw className='size-3.5' />
+    </Button>
+  );
+}
+
+function CaptionTextSizeControl({
   percent,
-  onChange,
-}: {
-  percent: number;
-  onChange: (percent: number) => void;
-}) {
+  step,
+  canGrow,
+  canShrink,
+}: ReturnType<typeof useCaptionTextSize>) {
   return (
     <div
-      data-testid='caption-lift-control'
+      data-testid='caption-text-size-control'
       className='pointer-events-auto flex flex-col items-center rounded-full bg-black/55 py-0.5'
     >
       <Button
         type='button'
         size='icon'
         variant='ghost'
-        className='size-6 text-white hover:bg-white/10'
-        aria-label='Raise transcript'
-        disabled={percent >= 100}
-        onClick={() => onChange(stepCaptionLift(percent, 1))}
+        className='size-6 text-xs text-white hover:bg-white/10'
+        aria-label='Larger caption text'
+        disabled={!canGrow}
+        onClick={() => step(1)}
       >
-        <ChevronUp className='size-3.5' />
+        A+
       </Button>
       <span
-        data-testid='caption-lift-percent'
-        className='text-[10px] leading-none text-white tabular-nums drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]'
+        data-testid='caption-text-size-percent'
+        className='text-[10px] leading-none text-white tabular-nums'
       >
         {percent}
       </span>
@@ -77,12 +94,12 @@ function CaptionLiftControl({
         type='button'
         size='icon'
         variant='ghost'
-        className='size-6 text-white hover:bg-white/10'
-        aria-label='Lower transcript'
-        disabled={percent <= 0}
-        onClick={() => onChange(stepCaptionLift(percent, -1))}
+        className='size-6 text-xs text-white hover:bg-white/10'
+        aria-label='Smaller caption text'
+        disabled={!canShrink}
+        onClick={() => step(-1)}
       >
-        <ChevronDown className='size-3.5' />
+        A−
       </Button>
     </div>
   );
@@ -114,9 +131,11 @@ const LearningScreenVideoPlayer = ({
   const [highlightedTextFocusLoopState, setHighlightedTextFocusLoopState] =
     useState('');
   const [muted, setMuted] = useState(false);
-  const [captionLiftPercent, setCaptionLiftPercent] = useState(0);
+  const captionTextSize = useCaptionTextSize();
 
   const masterTextRef = useRef<HTMLParagraphElement | null>(null);
+  const playerRef = useRef<HTMLDivElement | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const videoRef = ref as React.RefObject<HTMLVideoElement | null>;
 
   useEffect(() => {
@@ -159,6 +178,16 @@ const LearningScreenVideoPlayer = ({
     };
   }, [setIsVideoPlaying, videoRef, url]);
 
+  useEffect(() => {
+    const update = () =>
+      setIsFullscreen(
+        Boolean(playerRef.current) &&
+          document.fullscreenElement === playerRef.current,
+      );
+    document.addEventListener('fullscreenchange', update);
+    return () => document.removeEventListener('fullscreenchange', update);
+  }, []);
+
   const togglePlayPause = () => {
     const video = videoRef.current;
     if (!video) return;
@@ -176,21 +205,16 @@ const LearningScreenVideoPlayer = ({
     setMuted(video.muted);
   };
 
-  const enterFullscreen = () => {
-    const video = videoRef.current;
-    if (!video) return;
-    const v = video as HTMLVideoElement & {
-      webkitEnterFullscreen?: () => void;
-    };
-    if (typeof v.webkitEnterFullscreen === 'function') {
-      try {
-        v.webkitEnterFullscreen();
-        return;
-      } catch {
-        // fall through to standard fullscreen
-      }
+  // The whole player goes fullscreen, not just the video, so that captions and
+  // controls stay visible. The same button leaves it again.
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+      return;
     }
-    void video.requestFullscreen?.();
+    playerRef.current?.requestFullscreen?.().catch((error) => {
+      console.warn('Fullscreen refused', error);
+    });
   };
 
   const handleSeek = (values: number[]) => {
@@ -224,18 +248,33 @@ const LearningScreenVideoPlayer = ({
 
   return (
     <div className='flex items-stretch gap-1.5'>
-      <div className='flex shrink-0 flex-col justify-center pb-[45px]'>
-        <CaptionLiftControl
-          percent={captionLiftPercent}
-          onChange={setCaptionLiftPercent}
-        />
+      <div className='flex shrink-0 flex-col items-center justify-center gap-2 pb-[45px]'>
+        <CaptionPositionReset />
+        <CaptionTextSizeControl {...captionTextSize} />
       </div>
-      <div className='relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg shadow-lg'>
-      <div className='relative w-full'>
+      <div
+        ref={playerRef}
+        className={clsx(
+          'relative flex min-w-0 flex-1 flex-col overflow-hidden',
+          isFullscreen ? 'bg-black' : 'rounded-lg shadow-lg',
+        )}
+      >
+      <div
+        data-video-area
+        className={clsx('relative w-full', isFullscreen && 'min-h-0 flex-1')}
+        style={
+          {
+            '--caption-scale': captionTextSize.percent / 100,
+          } as React.CSSProperties
+        }
+      >
         <video
           ref={videoRef}
           src={url}
-          className='m-auto block w-full cursor-pointer'
+          className={clsx(
+            'm-auto block w-full cursor-pointer',
+            isFullscreen && 'h-full object-contain',
+          )}
           onTimeUpdate={handleTimeUpdate}
           onLoadedMetadata={handleLoadedMetadata}
           onClick={togglePlayPause}
@@ -311,12 +350,9 @@ const LearningScreenVideoPlayer = ({
           </div>
         ) : null}
         <LearningScreenReviewContentOnScreen
-          captionLiftPercent={captionLiftPercent}
           isRightPanelOpen={isRightPanelOpen}
         />
-        <LearningScreenPlaybackCaptions
-          captionLiftPercent={captionLiftPercent}
-        />
+        <LearningScreenPlaybackCaptions />
         <LearningScreenOverlayWordRail
           languageSelectedState={languageSelectedState}
         />
@@ -373,8 +409,8 @@ const LearningScreenVideoPlayer = ({
           size='icon'
           variant='ghost'
           className='size-8 shrink-0 text-white hover:bg-white/10'
-          onClick={enterFullscreen}
-          aria-label='Fullscreen'
+          onClick={toggleFullscreen}
+          aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
         >
           <Maximize2 className='size-4' />
         </Button>

@@ -9,6 +9,7 @@ const SentenceBreakdown = ({
   meaning,
   languageSelectedState,
   handleBreakdownSentence,
+  showPinyin = false,
 }) => {
   const [hoveredXStates, setHoveredXStates] = useState('');
 
@@ -32,6 +33,7 @@ const SentenceBreakdown = ({
         handleOnMouseExit={handleOnMouseExit}
         languageSelectedState={languageSelectedState}
         handleBreakdownSentence={handleBreakdownSentence}
+        showPinyin={showPinyin}
       />
       <hr className='m-1' />
       <SentenceBreakdownSyntacticStructure
