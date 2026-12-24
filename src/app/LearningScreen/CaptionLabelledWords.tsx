@@ -1,8 +1,8 @@
 'use client';
 
 import { useLayoutEffect, useRef, useState } from 'react';
-import { isHskLevelHidden } from '@/app/hsk/hidden-hsk-levels';
-import { pinyinByWord } from '@/app/hsk/word-pinyin';
+import type { WordLevels } from '@/app/word-levels/hidden-definitions';
+import { readingsByWord } from '@/app/word-levels/word-readings';
 import getColorByIndex from '@/utils/get-color-by-index';
 import {
   LABEL_SPACING,
@@ -149,12 +149,13 @@ function CaptionLabel({
 }
 
 /**
- * The Chinese line of a caption, with each visible definition starting exactly
+ * The Chinese or Japanese line of a caption, with each visible definition starting exactly
  * at its word's left edge, above or below it.
  */
 const CaptionLabelledWords = ({
   pieces,
-  hiddenHskLevels,
+  languageSelectedState,
+  isDefinitionHidden,
   testId,
   wordsState,
   onSavePiece,
@@ -163,7 +164,8 @@ const CaptionLabelledWords = ({
   onToggleRevealed,
 }: {
   pieces: BreakdownPiece[];
-  hiddenHskLevels: number[];
+  languageSelectedState?: string;
+  isDefinitionHidden: (word: WordLevels) => boolean;
   testId: string;
   wordsState?: BreakdownSavedWord[];
   onSavePiece?: (
@@ -183,10 +185,12 @@ const CaptionLabelledWords = ({
 
   // Pieces are rebuilt on every playback tick; their content rarely changes.
   const content = JSON.stringify(
-    pieces.map(({ surfaceForm, meaning, hskLevel }) => [
-      surfaceForm,
-      isHskLevelHidden(hiddenHskLevels, hskLevel) ? '' : (meaning ?? ''),
-    ]),
+    pieces.map((piece) => ({
+      surfaceForm: piece.surfaceForm,
+      transliteration: piece.transliteration,
+      romaji: piece.romaji,
+      definition: isDefinitionHidden(piece) ? '' : (piece.meaning ?? ''),
+    })),
   );
 
   useLayoutEffect(() => {
@@ -212,7 +216,12 @@ const CaptionLabelledWords = ({
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) return;
-    const words = JSON.parse(content) as [string, string][];
+    const words = JSON.parse(content) as {
+      surfaceForm: string;
+      transliteration?: string;
+      romaji?: string;
+      definition: string;
+    }[];
     const plate = root.closest<HTMLElement>('[data-caption-id], [data-caption-role]');
     const limit =
       size.player > 0
@@ -224,18 +233,15 @@ const CaptionLabelledWords = ({
       size.font,
     );
     try {
-      const readings = pinyinByWord(
-        words.map(([surfaceForm]) => ({ surfaceForm })),
-        [],
-      );
-      const widths = words.map(([surfaceForm]) => measurer.chinese(surfaceForm));
+      const readings = readingsByWord(words, languageSelectedState);
+      const widths = words.map(({ surfaceForm }) => measurer.chinese(surfaceForm));
       const character = measurer.chinese('中');
       setRows(
         splitRows(widths, limit).map((row) => ({
           words: row,
           ...layoutRow(
             row.map((index) => {
-              const full = words[index][1];
+              const full = words[index].definition;
               return {
                 width: widths[index],
                 label: full
@@ -257,7 +263,7 @@ const CaptionLabelledWords = ({
     } finally {
       measurer.remove();
     }
-  }, [content, size, fontVersion]);
+  }, [content, size, fontVersion, languageSelectedState]);
 
   // Until the first measurement (before paint) show the plain words.
   const shownRows: Pick<Row, 'words' | 'gaps' | 'labels' | 'levels' | 'width'>[] =
@@ -304,10 +310,7 @@ const CaptionLabelledWords = ({
                   <BreakdownWord
                     piece={piece}
                     active={piece.index === activeIndex}
-                    definitionHidden={isHskLevelHidden(
-                      hiddenHskLevels,
-                      piece.hskLevel,
-                    )}
+                    definitionHidden={isDefinitionHidden(piece)}
                     wordsState={wordsState}
                     onSavePiece={onSavePiece}
                     sentenceId={sentenceId}

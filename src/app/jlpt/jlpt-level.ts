@@ -2,6 +2,7 @@ import type { IpadicFeatures } from 'kuromoji';
 import corrections from './jlpt-corrections.json';
 import jlptVocab from './JLPT_vocab_ALL.json';
 import { JLPT_GRAMMAR } from './jlpt-grammar';
+import { toRomaji } from './romaji';
 
 type Entry = { reading: string; level: number };
 
@@ -78,15 +79,71 @@ function wordLevel(word: string, tokens: IpadicFeatures[]): number | null {
   return hardest;
 }
 
+/** Endings that are written together with the word before them: 待っ+て. */
+function continuesWord(token: IpadicFeatures, previous: IpadicFeatures) {
+  const { pos, pos_detail_1: detail, surface_form: text } = token;
+  return (
+    previous.pos === '接頭詞' ||
+    detail === '接尾' ||
+    // 言っ+てる, 食べ+ちゃう; but 食べて いる.
+    (detail === '非自立' && /^(て|で|ちゃ|じゃ|ちま|と[るっ])/.test(text)) ||
+    /[っッ]$/.test(previous.surface_form) ||
+    (pos === '助動詞' && ['動詞', '形容詞', '助動詞'].includes(previous.pos)) ||
+    (detail === '接続助詞' && ['て', 'で', 'ば', 'ちゃ', 'じゃ'].includes(text))
+  );
+}
+
+/** Everyday words that kuromoji reads differently when they stand alone. */
+const READINGS = new Map([
+  ['一人', 'ヒトリ'],
+  ['１人', 'ヒトリ'],
+  ['1人', 'ヒトリ'],
+  ['金', 'カネ'],
+  ['店', 'ミセ'],
+  ['間', 'アイダ'],
+  ['日本', 'ニホン'],
+]);
+
+/** Romaji of a word as pronounced in its sentence; '' when unknown. */
+function wordRomaji(word: string, tokens: IpadicFeatures[]) {
+  const known = READINGS.get(word);
+  if (known) return toRomaji(known);
+  // A word that starts or ends inside a token can only be read from its kana.
+  if (tokens.map((token) => token.surface_form).join('') !== word) {
+    return toRomaji(word);
+  }
+  const parts: string[] = [];
+  tokens.forEach((token, index) => {
+    if (token.pos === '記号' || !/[\p{L}\p{N}]/u.test(token.surface_form)) return;
+    // 言う is pronounced ユウ but written "iu".
+    const kana =
+      (token.reading?.includes('イウ') ? token.reading : token.pronunciation) ??
+      token.surface_form;
+    if (parts.length && index && continuesWord(token, tokens[index - 1])) {
+      parts[parts.length - 1] += kana;
+    } else {
+      parts.push(kana);
+    }
+  });
+  const romaji = parts.map(toRomaji);
+  return romaji.every(Boolean) ? romaji.join(' ') : '';
+}
+
+export type JapaneseWord = {
+  /** 5–1, JLPT_GRAMMAR, or null when unlisted. */
+  level: number | null;
+  romaji: string;
+};
+
 /**
- * JLPT level of each vocab word of a sentence: 5–1, JLPT_GRAMMAR, or null when
- * unlisted. Tokens are matched to words by their position in the sentence.
+ * JLPT level and romaji of each vocab word of a sentence. Tokens are matched to
+ * words by their position in the sentence.
  */
-export function getJlptLevels(
+export function readJapaneseWords(
   sentence: string,
   words: string[],
   tokenize: (text: string) => IpadicFeatures[],
-): (number | null)[] {
+): JapaneseWord[] {
   let end = 0;
   const tokens = tokenize(sentence).map((token) => {
     const start = end;
@@ -98,14 +155,15 @@ export function getJlptLevels(
   return words.map((rawWord) => {
     const word = rawWord.trim();
     const start = word ? sentence.indexOf(word, searchFrom) : -1;
-    if (start === -1) return null;
+    if (start === -1) return { level: null, romaji: '' };
     const wordEnd = start + word.length;
     searchFrom = wordEnd;
-    return wordLevel(
-      word,
-      tokens
-        .filter((item) => item.start < wordEnd && item.end > start)
-        .map((item) => item.token),
-    );
+    const wordTokens = tokens
+      .filter((item) => item.start < wordEnd && item.end > start)
+      .map((item) => item.token);
+    return {
+      level: wordLevel(word, wordTokens),
+      romaji: wordRomaji(word, wordTokens),
+    };
   });
 }

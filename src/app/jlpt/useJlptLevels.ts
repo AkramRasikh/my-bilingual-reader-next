@@ -3,7 +3,8 @@ import { apiRequestWrapper } from '@/lib/api-request-wrapper';
 import type { ContentStateTypes } from '../reducers/content-reducer';
 import type { ContentTranscriptTypes, Vocab } from '../types/content-types';
 
-type LevelsBySentence = Map<string, (number | null)[]>;
+type SentenceWords = { jlptLevel: number | null; romaji: string }[];
+type LevelsBySentence = Map<string, SentenceWords>;
 
 const wordsOf = (vocab: Vocab[]) => vocab.map((item) => item.surfaceForm ?? '');
 const keyOf = (sentence: ContentTranscriptTypes) =>
@@ -12,7 +13,7 @@ const hasVocab = (sentence: ContentTranscriptTypes) =>
   Array.isArray(sentence.vocab) && sentence.vocab.length > 0;
 
 /**
- * Content with a jlptLevel on each Japanese vocab item. The levels live only in
+ * Content with a jlptLevel and romaji on each Japanese vocab item. The levels live only in
  * this copy: the state it is made from, which is what gets cached, stays clean.
  */
 export function useJlptLevels(
@@ -47,14 +48,22 @@ export function useJlptLevels(
 
     const keys = [...missing.keys()];
     keys.forEach((key) => requested.current.add(key));
-    apiRequestWrapper<{ levels: (number | null)[][] }>({
+    apiRequestWrapper<{ levels: (number | null)[][]; romaji: string[][] }>({
       url: '/api/jlptLevels',
       body: { sentences: [...missing.values()] },
     })
       .then((response) =>
         setLevels((current) => {
           const next = new Map(current);
-          keys.forEach((key, index) => next.set(key, response.levels[index]));
+          keys.forEach((key, index) =>
+            next.set(
+              key,
+              response.levels[index].map((jlptLevel, word) => ({
+                jlptLevel,
+                romaji: response.romaji[index][word],
+              })),
+            ),
+          );
           return next;
         }),
       )
@@ -79,7 +88,7 @@ export function useJlptLevels(
           ...sentence,
           vocab: sentence.vocab!.map((word, index) => ({
             ...word,
-            jlptLevel: sentenceLevels[index],
+            ...sentenceLevels[index],
           })),
         };
         levelled.current.set(sentence, next);
@@ -102,6 +111,7 @@ export function withoutJlptLevels<T extends { vocab?: Vocab[] }>(item: T): T {
   const vocab = item.vocab.map((word) => {
     const saved = { ...word };
     delete saved.jlptLevel;
+    delete saved.romaji;
     return saved;
   });
   return { ...item, vocab };

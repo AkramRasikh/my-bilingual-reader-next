@@ -1,12 +1,16 @@
 /** @jest-environment node */
-import { getJlptLevels } from './jlpt-level';
+import { readJapaneseWords, type JapaneseWord } from './jlpt-level';
 import { getTokenizer } from './tokenizer';
 
-let levels: (sentence: string, words: string[]) => (number | null)[];
+let read: (sentence: string, words: string[]) => JapaneseWord[];
+const levels = (sentence: string, words: string[]) =>
+  read(sentence, words).map(({ level }) => level);
+const romaji = (sentence: string, words: string[]) =>
+  read(sentence, words).map((word) => word.romaji);
 beforeAll(async () => {
   const tokenizer = await getTokenizer();
-  levels = (sentence, words) =>
-    getJlptLevels(sentence, words, (text) => tokenizer.tokenize(text));
+  read = (sentence, words) =>
+    readJapaneseWords(sentence, words, (text) => tokenizer.tokenize(text));
 });
 
 it.each([
@@ -33,4 +37,12 @@ it('gives null to unlisted words and words missing from the sentence', () => {
   expect(levels('久保井が食べた', ['久保井', '飲んだ', '食べた'])).toEqual([
     null, null, 5,
   ]);
+});
+
+it('reads words as they are pronounced in the sentence', () => {
+  expect(
+    romaji('待って良いことは東京の学校へ行った？', [
+      '待って', '良いこと', 'は', '東京', 'の', '学校', 'へ', '行った', '？',
+    ]),
+  ).toEqual(['matte', 'yoi koto', 'wa', 'tōkyō', 'no', 'gakkō', 'e', 'itta', '']);
 });

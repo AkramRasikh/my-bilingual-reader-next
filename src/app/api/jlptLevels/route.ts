@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getJlptLevels } from '@/app/jlpt/jlpt-level';
+import { readJapaneseWords } from '@/app/jlpt/jlpt-level';
 import { getTokenizer } from '@/app/jlpt/tokenizer';
 
 // Works entirely from local files; needs no internet.
@@ -13,10 +13,12 @@ export async function POST(req: Request) {
 
   try {
     const tokenizer = await getTokenizer();
+    const read = sentences.map(({ targetLang, words }) =>
+      readJapaneseWords(targetLang, words, (text) => tokenizer.tokenize(text)),
+    );
     return NextResponse.json({
-      levels: sentences.map(({ targetLang, words }) =>
-        getJlptLevels(targetLang, words, (text) => tokenizer.tokenize(text)),
-      ),
+      levels: read.map((words) => words.map(({ level }) => level)),
+      romaji: read.map((words) => words.map(({ romaji }) => romaji)),
     });
   } catch (error) {
     console.error('Error jlptLevels:', error);

@@ -12,11 +12,10 @@ import {
   useFetchData,
   type HandleSaveWordCallTypes,
 } from '@/app/Providers/FetchDataProvider';
-import { chinese } from '@/app/languages';
 import { TargetLangFormattedChunk } from '@/app/types/content-types';
 import HighlightedText from '@/components/custom/HighlightedText';
 import getColorByIndex from '@/utils/get-color-by-index';
-import { useHiddenHskLevels } from '@/app/hsk/hidden-hsk-levels';
+import { hasWordReadings } from '@/app/word-levels/word-readings';
 import { useIsDefinitionHidden } from '@/app/word-levels/hidden-definitions';
 import {
   CAPTION_TEXT_SIZE_CLASS,
@@ -56,6 +55,8 @@ export type PlaybackCaptionSentence = {
     meaning?: string;
     hskLevel?: number | null;
     jlptLevel?: number | null;
+    transliteration?: string;
+    romaji?: string;
     time?: number;
     endTime?: number;
   }>;
@@ -74,6 +75,8 @@ function captionBreakdownPieces(sentence: PlaybackCaptionSentence) {
         index,
         hskLevel: item.hskLevel,
         jlptLevel: item.jlptLevel,
+        transliteration: item.transliteration,
+        romaji: item.romaji,
         meaning: meaning && meaning.toLowerCase() !== 'n/a' ? meaning : '',
       },
     ];
@@ -164,7 +167,6 @@ function CaptionLine({
   onSaveWord?: (params: HandleSaveWordCallTypes) => void;
   originalContext?: string;
 }) {
-  const hiddenHskLevels = useHiddenHskLevels();
   const isDefinitionHidden = useIsDefinitionHidden();
   const english = captionEnglish(sentence);
   const openedBreakdownMeaning = showBreakdown
@@ -194,11 +196,11 @@ function CaptionLine({
     originalContext,
     time: sentence.time,
   });
-  const isChinese = languageSelectedState === chinese;
-  // Chinese breakdowns carry their definitions as labels around the words.
-  const labelled = isChinese && pieces.length > 0;
+  const withLabels = hasWordReadings(languageSelectedState);
+  // Chinese and Japanese breakdowns carry their definitions as labels around the words.
+  const labelled = withLabels && pieces.length > 0;
   const plateRef = useRef<HTMLDivElement>(null);
-  useCaptionPlacement(plateRef, isChinese, useCaptionPosition());
+  useCaptionPlacement(plateRef, withLabels, useCaptionPosition());
   const plainCaption = pieces.length === 0;
   const canSelectPlainCaption =
     plainCaption && Boolean(onSaveWord) && Boolean(sentence.id);
@@ -309,7 +311,8 @@ function CaptionLine({
       {labelled ? (
         <CaptionLabelledWords
           pieces={pieces}
-          hiddenHskLevels={hiddenHskLevels}
+          languageSelectedState={languageSelectedState}
+          isDefinitionHidden={isDefinitionHidden}
           testId={`${testId}-target`}
           wordsState={wordsState}
           onSavePiece={onSavePiece}

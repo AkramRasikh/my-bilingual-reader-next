@@ -16,7 +16,7 @@ const content = [
   },
 ] as unknown as ContentStateTypes[];
 
-beforeEach(() => request.mockReset().mockResolvedValue({ levels: [[5, 0]] }));
+beforeEach(() => request.mockReset().mockResolvedValue({ levels: [[5, 0]], romaji: [['hon', 'o']] }));
 
 it('adds levels to a copy, asks once, and keeps identities', async () => {
   const before = JSON.stringify(content);
@@ -26,6 +26,7 @@ it('adds levels to a copy, asks once, and keeps identities', async () => {
   await waitFor(() =>
     expect(result.current[0].content[0].vocab?.map((w) => w.jlptLevel)).toEqual([5, 0]),
   );
+  expect(result.current[0].content[0].vocab?.map((w) => w.romaji)).toEqual(['hon', 'o']);
   expect(JSON.stringify(content)).toBe(before);
   const first = result.current[0];
   rerender({ items: [...content] });
@@ -41,6 +42,6 @@ it('does nothing for other languages', () => {
 
 it('removes levels before saving', () => {
   expect(
-    withoutJlptLevels({ vocab: [{ surfaceForm: '本', meaning: 'book', jlptLevel: 5 }] }),
+    withoutJlptLevels({ vocab: [{ surfaceForm: '本', meaning: 'book', jlptLevel: 5, romaji: 'hon' }] }),
   ).toEqual({ vocab: [{ surfaceForm: '本', meaning: 'book' }] });
 });

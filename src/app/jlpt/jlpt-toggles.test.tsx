@@ -15,8 +15,8 @@ jest.mock('@/app/Providers/FetchDataProvider', () => ({ useFetchData: () => ({})
 const vocab = [
   { surfaceForm: '本', meaning: 'book', jlptLevel: 5 },
   { surfaceForm: 'を', meaning: 'object marker', jlptLevel: 0 },
-  { surfaceForm: '握って', meaning: 'grip', jlptLevel: 3 },
-  { surfaceForm: '久保井', meaning: 'Kuboi', jlptLevel: null },
+  { surfaceForm: '握って', meaning: 'grip', jlptLevel: 3, transliteration: 'nigitte', romaji: 'x' },
+  { surfaceForm: '久保井', meaning: 'Kuboi', jlptLevel: null, romaji: 'kuboi' },
 ];
 const sentence = {
   targetLang: '本を握って久保井',
@@ -81,6 +81,10 @@ it('applies to the sentence review overlay, and a click reveals', () => {
   const meanings = () =>
     screen.getByTestId('learning-screen-review-sentence-word-meanings').textContent;
   expect(meanings()).toBe('gripKuboi');
+  // Saved transliterations win; hidden words have no reading.
+  expect(
+    screen.getAllByTestId('word-pinyin').map((item) => item.textContent),
+  ).toEqual(['nigitte', 'kuboi']);
   fireEvent.click(screen.getByText('本'));
   expect(meanings()).toBe('bookgripKuboi');
 });
@@ -97,4 +101,8 @@ it('applies to the video captions', () => {
   );
   expect(screen.queryByText('book')).not.toBeInTheDocument();
   expect(screen.getByText('grip')).toBeInTheDocument();
+  // Aligned labels, as in Chinese, instead of a line of definitions.
+  expect(
+    screen.getAllByTestId('caption-label').map((label) => label.textContent),
+  ).toEqual(['gripnigitte', 'Kuboikuboi']);
 });
