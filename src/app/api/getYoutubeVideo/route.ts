@@ -26,6 +26,7 @@ export async function POST(req: Request) {
           formatSelectionRequired: !!result.body.formatSelectionRequired,
           formats,
           formatListError,
+          singlePerson: body.singlePerson === true,
         });
       } catch (error) {
         console.error('Could not save the upload draft', error);

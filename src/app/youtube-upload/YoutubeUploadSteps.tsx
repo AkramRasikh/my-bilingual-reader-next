@@ -27,6 +27,8 @@ export default function YoutubeUploadSteps() {
     message,
     draftKey,
     draftError,
+    reframe,
+    reframeWanted,
   } = useYoutubeUpload();
   const [open, setOpen] = useState(true);
   const downloaded = transcriptState.length > 0;
@@ -43,6 +45,7 @@ export default function YoutubeUploadSteps() {
     preciseAvailable: isPreciseLanguage(form.language),
     missingEnglish: numberOfBaseLangLessItems ?? 0,
     uploaded,
+    reframe: reframeWanted ? reframe : null,
   });
   const error =
     message && /^(Error|Restore)/.test(message) ? message : undefined;

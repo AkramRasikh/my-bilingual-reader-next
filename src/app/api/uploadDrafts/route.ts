@@ -1,3 +1,4 @@
+import { localOnly } from '../localOnly';
 import {
   isDraftKey,
   listDrafts,
@@ -10,19 +11,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 // Drafts are files on this computer, so only the local reader may use them.
-function guard(req: Request) {
-  const url = new URL(req.url);
-  const origin = req.headers.get('origin');
-  const local = ['localhost', '127.0.0.1', '[::1]'];
-  if (
-    !local.includes(url.hostname) ||
-    (origin && new URL(origin).host !== (req.headers.get('host') ?? url.host))
-  )
-    return Response.json(
-      { error: 'Upload drafts are available only in the local reader.' },
-      { status: 403 },
-    );
-}
+const guard = (req: Request) => localOnly(req, 'Upload drafts are');
 const missing = () =>
   Response.json({ error: 'Upload draft not found.' }, { status: 404 });
 

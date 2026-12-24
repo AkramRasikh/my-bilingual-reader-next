@@ -13,6 +13,8 @@ export type UploadDraftSource = {
   formatSelectionRequired: boolean;
   formats?: YoutubeFormat[];
   formatListError?: string;
+  /** Reframe the video around the speaker. */
+  singlePerson?: boolean;
 };
 
 /** Precise uploads save batches; the others save the edited transcript. */

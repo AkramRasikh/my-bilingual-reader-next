@@ -10,6 +10,7 @@ export interface ContentTypes {
   url: string;
   origin?: string;
   description?: string;
+  isSinglePerson?: boolean;
   nextReview?: Date;
   reviewHistory?: Date[];
   snippets?: Snippet[];

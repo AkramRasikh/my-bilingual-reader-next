@@ -1,3 +1,5 @@
+import type { ReframeStatus } from '../types/reframe-types';
+
 /** Progress the precise review panel reports to the step guide. */
 export type PreciseProgress = {
   rows: number;
@@ -8,7 +10,14 @@ export type PreciseProgress = {
 
 export type StepState = 'done' | 'current' | 'todo' | 'optional';
 export type UploadStep = {
-  id: 'download' | 'video' | 'process' | 'review' | 'translate' | 'save';
+  id:
+    | 'download'
+    | 'video'
+    | 'reframe'
+    | 'process'
+    | 'review'
+    | 'translate'
+    | 'save';
   title: string;
   state: StepState;
   detail?: string;
@@ -25,6 +34,8 @@ type Input = {
   preciseAvailable: boolean;
   missingEnglish: number;
   uploaded: boolean;
+  /** Set for a single-person video, null otherwise. */
+  reframe?: { status: ReframeStatus | null; pending: boolean } | null;
 };
 
 type Draft = Omit<UploadStep, 'state'> & {
@@ -62,6 +73,24 @@ export function uploadSteps(s: Input): UploadStep[] {
         : 'YouTube needs a format choice: click Choose video format under the form.',
     },
   ];
+  // Runs beside the other steps, so it never holds up the review.
+  const reframing = s.reframe?.pending;
+  if (s.reframe) {
+    const { status, pending } = s.reframe;
+    drafts.push({
+      id: 'reframe',
+      title: 'Reframe',
+      done: !pending && status?.state !== 'error',
+      optional: true,
+      hint: pending
+        ? `Reframing the video: ${Math.round((status?.progress ?? 0) * 100)}%. Carry on with the next step meanwhile.`
+        : 'Reframing failed. Retry it under the form, or upload the original video.',
+      doneDetail:
+        { done: 'Reframed', skipped: 'Not needed, see under the form' }[
+          status?.state as string
+        ] ?? 'Using the original video',
+    });
+  }
   if (s.preciseFlow) {
     const rows = p?.rows ?? 0;
     const unanalysed = p?.unanalysed ?? rows;
@@ -99,9 +128,11 @@ export function uploadSteps(s: Input): UploadStep[] {
     done: s.uploaded,
     hint: s.loading
       ? 'Saving…'
-      : s.preciseFlow
-        ? 'Click Save reviewed transcript at the top of the review panel.'
-        : 'Click Upload to DB under the form.',
+      : reframing
+        ? 'Wait until the video has been reframed.'
+        : s.preciseFlow
+          ? 'Click Save reviewed transcript at the top of the review panel.'
+          : 'Click Upload to DB under the form.',
     doneDetail: 'Saved',
   });
 

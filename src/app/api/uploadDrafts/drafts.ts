@@ -23,6 +23,7 @@ import { getYoutubeVideoId } from '@/utils/youtube-video-id';
  *   source.json            what was downloaded: form, subtitles, media paths
  *   progress.json          alignment, translations and edits so far
  *   progress.previous.json the progress before the last "Start over"
+ *   reframe.json           status of reframing a single-person video
  *   uploaded.json          present once the content is saved to the database
  */
 const root = () => path.join(process.cwd(), '.upload-drafts');
@@ -37,9 +38,10 @@ export const draftKeyFor = (url: string, language: string) =>
     'url-' + createHash('sha1').update(url).digest('hex').slice(0, 16)
   }-${language}`;
 
-const file = (key: string, name: string) => path.join(root(), key, name);
+export const draftFile = (key: string, name: string) =>
+  path.join(root(), key, name);
 
-async function readJson<T>(target: string): Promise<T | null> {
+export async function readJson<T>(target: string): Promise<T | null> {
   try {
     return JSON.parse(await readFile(target, 'utf8')) as T;
   } catch (error) {
@@ -49,7 +51,7 @@ async function readJson<T>(target: string): Promise<T | null> {
 }
 
 // Write beside the target, then rename: a crash never leaves half a file.
-async function writeJson(target: string, data: unknown) {
+export async function writeJson(target: string, data: unknown) {
   await mkdir(path.dirname(target), { recursive: true });
   const temporary = `${target}.${randomUUID()}.tmp`;
   try {
@@ -66,28 +68,31 @@ export async function startDraft(source: UploadDraftSource) {
   const key = draftKeyFor(source.form.url, source.form.language);
   try {
     await rename(
-      file(key, 'progress.json'),
-      file(key, 'progress.previous.json'),
+      draftFile(key, 'progress.json'),
+      draftFile(key, 'progress.previous.json'),
     );
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
-  await rm(file(key, 'uploaded.json'), { force: true });
-  await writeJson(file(key, 'source.json'), source);
+  await rm(draftFile(key, 'uploaded.json'), { force: true });
+  await rm(draftFile(key, 'reframe.json'), { force: true });
+  await writeJson(draftFile(key, 'source.json'), source);
   return key;
 }
 
-const draftExists = (key: string) => existsSync(file(key, 'source.json'));
+const draftExists = (key: string) => existsSync(draftFile(key, 'source.json'));
 
 export async function saveProgress(key: string, progress: UploadDraftProgress) {
   if (!draftExists(key)) return false;
-  await writeJson(file(key, 'progress.json'), progress);
+  await writeJson(draftFile(key, 'progress.json'), progress);
   return true;
 }
 
 export async function markUploaded(key: string) {
   if (!draftExists(key)) return false;
-  await writeJson(file(key, 'uploaded.json'), { at: new Date().toISOString() });
+  await writeJson(draftFile(key, 'uploaded.json'), {
+    at: new Date().toISOString(),
+  });
   return true;
 }
 
@@ -97,7 +102,9 @@ const videoUrlFor = (audioUrl: string) =>
   audioUrl.replace('/youtube/', '/youtube-video/').replace(/\.mp3$/, '.mp4');
 
 export async function readDraft(key: string): Promise<UploadDraft | null> {
-  const source = await readJson<UploadDraftSource>(file(key, 'source.json'));
+  const source = await readJson<UploadDraftSource>(
+    draftFile(key, 'source.json'),
+  );
   if (!source) return null;
   const videoReady = mediaExists(videoUrlFor(source.publicUrl));
   // The format may have been chosen after the source was written.
@@ -105,8 +112,10 @@ export async function readDraft(key: string): Promise<UploadDraft | null> {
   return {
     key,
     source: { ...source, formatSelectionRequired },
-    progress: await readJson<UploadDraftProgress>(file(key, 'progress.json')),
-    uploaded: existsSync(file(key, 'uploaded.json')),
+    progress: await readJson<UploadDraftProgress>(
+      draftFile(key, 'progress.json'),
+    ),
+    uploaded: existsSync(draftFile(key, 'uploaded.json')),
     mediaMissing:
       !mediaExists(source.publicUrl) ||
       (!videoReady && !formatSelectionRequired),
@@ -122,7 +131,7 @@ async function summarise(key: string): Promise<UploadDraftSummary | null> {
     progress?.transcript ??
     source.transcript;
   const changed = await stat(
-    file(key, progress ? 'progress.json' : 'source.json'),
+    draftFile(key, progress ? 'progress.json' : 'source.json'),
   );
   return {
     key,

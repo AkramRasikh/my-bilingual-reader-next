@@ -66,3 +66,27 @@ test('legacy flow: missing English is optional and save stays reachable', () => 
     ),
   ).toBe(true);
 });
+
+test('reframing runs beside the review and only holds up saving', () => {
+  const status = {
+    state: 'detecting',
+    progress: 0.4,
+    pid: 1,
+    updatedAt: 0,
+  } as const;
+  const done = { rows: 40, toReview: 0, unanalysed: 0, busy: false };
+  const running = { status, pending: true };
+  expect(states({ reframe: null }).map(([id]) => id)).not.toContain('reframe');
+  expect(
+    states({ precise: { ...done, toReview: 3 }, reframe: running }),
+  ).toEqual([
+    ['download', 'done'],
+    ['video', 'done'],
+    ['reframe', 'optional'],
+    ['process', 'done'],
+    ['review', 'current'],
+    ['save', 'todo'],
+  ]);
+  const last = uploadSteps({ ...base, precise: done, reframe: running }).at(-1);
+  expect(last?.detail).toMatch(/Wait until/);
+});

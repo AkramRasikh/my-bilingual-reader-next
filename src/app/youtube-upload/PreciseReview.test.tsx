@@ -16,6 +16,7 @@ test('review, regroup, edit, and restore a draft without publishing', () => {
   const setPreciseProgress = jest.fn();
   let saved: Batch[] | null = null;
   (useYoutubeUpload as jest.Mock).mockImplementation(() => ({
+    reframe: { pending: false },
     savedBatches: saved,
     saveBatches: (next: Batch[]) => {
       saved = next;

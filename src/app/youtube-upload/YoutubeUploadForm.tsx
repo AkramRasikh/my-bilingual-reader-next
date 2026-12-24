@@ -41,6 +41,9 @@ const YouTubeUploadForm = () => {
     draftError,
     resumeDraft,
     preciseProgress,
+    singlePerson,
+    setSinglePerson,
+    reframe,
   } = useYoutubeUpload();
 
   const handleChange = (field: keyof FormData, value: string) => {
@@ -71,12 +74,13 @@ const YouTubeUploadForm = () => {
     await uploadContentToDb();
   };
 
-  // A running batch would still be saving into the draft being replaced.
-  const processing = !!preciseProgress?.busy;
+  // A running batch or reframe would still be writing to what is replaced.
+  const processing = !!preciseProgress?.busy || reframe.pending;
   const disableSubmit =
     loading || processing || !form.url || !form.title || !form.language;
   const disableUploadToDb =
     loading ||
+    reframe.pending ||
     formatSelectionRequired ||
     !form.url ||
     !form.title ||
@@ -150,6 +154,14 @@ const YouTubeUploadForm = () => {
             Precise alignment and breakdown
           </label>
         )}
+        <label className='flex gap-2 text-sm'>
+          <input
+            type='checkbox'
+            checked={singlePerson}
+            onChange={(e) => setSinglePerson(e.target.checked)}
+          />
+          Single person video (zoom in on the speaker)
+        </label>
         {matchingDraft && matchingDraft.key !== draftKey && (
           <div className='rounded border border-sky-300 bg-sky-50 p-2 text-sm'>
             <p className='mb-2'>
@@ -159,7 +171,7 @@ const YouTubeUploadForm = () => {
             </p>
             <Button
               type='button'
-              disabled={loading || processing}
+              disabled={loading || !!preciseProgress?.busy}
               onClick={() => void resumeDraft(matchingDraft.key)}
             >
               Resume

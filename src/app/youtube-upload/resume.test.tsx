@@ -36,6 +36,8 @@ const row = (id: string, targetLang: string, baseLang = '') => ({
 let draft: Record<string, unknown>;
 let puts: any[];
 let downloads: any[];
+let reframes: string[];
+let reframeStatus: Record<string, unknown> | null;
 beforeEach(() => {
   Object.defineProperty(window.crypto, 'randomUUID', {
     value: randomUUID,
@@ -44,6 +46,8 @@ beforeEach(() => {
   localStorage.clear();
   puts = [];
   downloads = [];
+  reframes = [];
+  reframeStatus = null;
   draft = {
     key,
     source: {
@@ -66,6 +70,17 @@ beforeEach(() => {
     }
     if (target === '/api/uploadDrafts') return json({ drafts: [summary] });
     if (target.startsWith('/api/uploadDrafts?key=')) return json(draft);
+    if (target.startsWith('/api/reframeVideo')) {
+      if (init) {
+        const { action } = JSON.parse(init.body as string);
+        reframes.push(action);
+        reframeStatus =
+          action === 'start'
+            ? { state: 'detecting', progress: 0.42 }
+            : { state: 'original', progress: 0 };
+      }
+      return json({ status: reframeStatus });
+    }
     if (target === '/api/getYoutubeVideo') {
       downloads.push(JSON.parse(init!.body as string));
       return json({ formatSelectionRequired: false });
@@ -145,4 +160,58 @@ test('starting over asks first', async () => {
   fireEvent.click(screen.getByText('Start over'));
   expect(confirm).toHaveBeenCalled();
   expect(downloads).toEqual([]);
+});
+
+describe('single person video', () => {
+  beforeEach(() => {
+    draft.source = { ...(draft.source as object), singlePerson: true };
+  });
+  const save = () => screen.getByRole('button', { name: 'Upload to DB' });
+
+  test('starts reframing once, and blocks saving until it ends', async () => {
+    open();
+    await resume();
+    await screen.findByText(/Finding the speaker… 42%/);
+    expect(reframes).toEqual(['start']);
+    expect(save()).toBeDisabled();
+    reframeStatus = { state: 'done', progress: 1 };
+    await screen.findByText(/Video reframed/, undefined, { timeout: 4000 });
+    expect(save()).toBeEnabled();
+    expect(reframes).toEqual(['start']);
+  });
+  test('after a failure the original can be uploaded or the reframe retried', async () => {
+    reframeStatus = { state: 'error', progress: 0, error: 'It broke.' };
+    open();
+    await resume();
+    expect(await screen.findByText(/It broke\./)).toBeInTheDocument();
+    expect(save()).toBeEnabled();
+    fireEvent.click(screen.getByText('Retry reframe'));
+    await screen.findByText(/Finding the speaker/);
+    expect(reframes).toEqual(['start']);
+  });
+  test('a finished reframe can be swapped for the original', async () => {
+    reframeStatus = { state: 'done', progress: 1 };
+    open();
+    await resume();
+    fireEvent.click(await screen.findByText('Use original video'));
+    expect(
+      await screen.findAllByText(/Using the original video/),
+    ).not.toHaveLength(0);
+    expect(reframes).toEqual(['original']);
+  });
+  test('media fetched again is reframed again, whatever the old status', async () => {
+    reframeStatus = { state: 'done', progress: 1 };
+    draft.mediaMissing = true;
+    open();
+    await resume();
+    await screen.findByText(/Finding the speaker/);
+    expect(downloads[0]).toMatchObject({ singlePerson: true, mediaOnly: true });
+    expect(reframes).toEqual(['start']);
+  });
+});
+test('other uploads never touch reframing', async () => {
+  open();
+  await resume();
+  expect(screen.queryByLabelText('Reframing')).toBeNull();
+  expect(reframes).toEqual([]);
 });
