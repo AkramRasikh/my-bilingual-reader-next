@@ -1,5 +1,5 @@
 import { pinyinByWord } from '../hsk/word-pinyin';
-import { chinese, japanese } from '../languages';
+import { chinese, french, japanese } from '../languages';
 
 export type WordWithReading = {
   surfaceForm?: string;
@@ -9,9 +9,9 @@ export type WordWithReading = {
   romaji?: string;
 };
 
-/** Languages whose breakdowns show a reading and labels around each word. */
-export const hasWordReadings = (language?: string) =>
-  language === chinese || language === japanese;
+/** Languages whose captions put each definition, and any reading, right at its word. */
+export const hasWordLabels = (language?: string) =>
+  language === chinese || language === japanese || language === french;
 
 /** Pinyin or romaji of each word of a sentence; empty for other languages. */
 export function readingsByWord(

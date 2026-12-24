@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { WordLevels } from '@/app/word-levels/hidden-definitions';
+import { isTrimmedLang, type LanguageEnum } from '@/app/languages';
 import { readingsByWord } from '@/app/word-levels/word-readings';
 import getColorByIndex from '@/utils/get-color-by-index';
 import {
@@ -21,8 +22,6 @@ import {
 /** Line heights of a label's English and pinyin, in em of the Chinese. */
 const ENGLISH_HEIGHT = 14 / 16;
 const PINYIN_HEIGHT = 12 / 16;
-/** One label level: English and pinyin stacked. */
-const LEVEL_HEIGHT = ENGLISH_HEIGHT + PINYIN_HEIGHT;
 const ENGLISH_SIZE = 0.75;
 const PINYIN_SIZE = 0.625;
 /** Share of the player a caption may fill, as in the plate's max width. */
@@ -94,12 +93,14 @@ function useFontVersion() {
 function CaptionLabel({
   label,
   color,
+  levelHeight,
 }: {
   label: PlacedLabel;
   color: string;
+  levelHeight: number;
 }) {
   const edge = label.side === 'above' ? 'bottom' : 'top';
-  const distance = (label.level - 1) * LEVEL_HEIGHT;
+  const distance = (label.level - 1) * levelHeight;
 
   return (
     <>
@@ -149,7 +150,7 @@ function CaptionLabel({
 }
 
 /**
- * The Chinese or Japanese line of a caption, with each visible definition starting exactly
+ * The Chinese, Japanese or French line of a caption, with each visible definition starting exactly
  * at its word's left edge, above or below it.
  */
 const CaptionLabelledWords = ({
@@ -182,6 +183,9 @@ const CaptionLabelledWords = ({
   const [size, setSize] = useState({ player: 0, font: 16 });
   const [rows, setRows] = useState<Row[]>([]);
   const fontVersion = useFontVersion();
+  const addSpace = !isTrimmedLang((languageSelectedState ?? '') as LanguageEnum);
+  // One label level: English and any pinyin stacked. Spaced languages have no reading.
+  const levelHeight = ENGLISH_HEIGHT + (addSpace ? 0 : PINYIN_HEIGHT);
 
   // Pieces are rebuilt on every playback tick; their content rarely changes.
   const content = JSON.stringify(
@@ -234,7 +238,9 @@ const CaptionLabelledWords = ({
     );
     try {
       const readings = readingsByWord(words, languageSelectedState);
-      const widths = words.map(({ surfaceForm }) => measurer.chinese(surfaceForm));
+      const widths = words.map(({ surfaceForm }) =>
+        measurer.chinese(addSpace ? `${surfaceForm}\u00A0` : surfaceForm),
+      );
       const character = measurer.chinese('中');
       setRows(
         splitRows(widths, limit).map((row) => ({
@@ -248,7 +254,7 @@ const CaptionLabelledWords = ({
                   ? {
                       full,
                       short: shortDefinition(full),
-                      pinyin: readings[index],
+                      pinyin: readings[index] ?? '',
                     }
                   : undefined,
               };
@@ -263,7 +269,7 @@ const CaptionLabelledWords = ({
     } finally {
       measurer.remove();
     }
-  }, [content, size, fontVersion, languageSelectedState]);
+  }, [content, size, fontVersion, languageSelectedState, addSpace]);
 
   // Until the first measurement (before paint) show the plain words.
   const shownRows: Pick<Row, 'words' | 'gaps' | 'labels' | 'levels' | 'width'>[] =
@@ -291,8 +297,8 @@ const CaptionLabelledWords = ({
           className='block'
           style={{
             width: row.width || undefined,
-            paddingTop: `${row.levels.above * LEVEL_HEIGHT}em`,
-            paddingBottom: `${row.levels.below * LEVEL_HEIGHT}em`,
+            paddingTop: `${row.levels.above * levelHeight}em`,
+            paddingBottom: `${row.levels.below * levelHeight}em`,
           }}
         >
           <span data-caption-line className='relative flex whitespace-pre'>
@@ -311,6 +317,7 @@ const CaptionLabelledWords = ({
                     piece={piece}
                     active={piece.index === activeIndex}
                     definitionHidden={isDefinitionHidden(piece)}
+                    addSpace={addSpace}
                     wordsState={wordsState}
                     onSavePiece={onSavePiece}
                     sentenceId={sentenceId}
@@ -320,6 +327,7 @@ const CaptionLabelledWords = ({
                     <CaptionLabel
                       label={label}
                       color={getColorByIndex(piece.index)}
+                      levelHeight={levelHeight}
                     />
                   ) : null}
                 </span>

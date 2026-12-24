@@ -558,12 +558,10 @@ describe('PlaybackCaptionStack', () => {
     );
 
     expect(screen.queryByTestId('word-pinyin')).not.toBeInTheDocument();
-    expect(screen.getByTestId('playback-caption-current-word-meanings')).toHaveTextContent(
-      'hello',
-    );
-    expect(screen.getByTestId('playback-caption-current-word-meanings')).toHaveTextContent(
-      'the world',
-    );
+    expect(screen.queryByTestId('caption-label-pinyin')).not.toBeInTheDocument();
+    expect(
+      screen.getAllByTestId('caption-label').map((label) => label.textContent),
+    ).toEqual(['hello', 'the world']);
   });
 
   it('puts a small brick on the left of a caption that already has a breakdown', () => {

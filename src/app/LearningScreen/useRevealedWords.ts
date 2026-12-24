@@ -16,7 +16,13 @@ export function useRevealedWords(
     pieces: indexes.length
       ? pieces.map((piece) =>
           indexes.includes(piece.index)
-            ? { ...piece, hskLevel: null, jlptLevel: null, revealed: true }
+            ? {
+                ...piece,
+                hskLevel: null,
+                jlptLevel: null,
+                commonRank: null,
+                revealed: true,
+              }
             : piece,
         )
       : pieces,
