@@ -99,9 +99,37 @@ describe('ReviewSentenceOverlayText', () => {
     expect(
       screen.queryByTestId('sentence-breakdown-hover-trigger'),
     ).not.toBeInTheDocument();
-    expect(
+    expect(screen.getByTestId('caption-drag-handle')).toContainElement(
       screen.getByTestId('learning-screen-review-sentence-breakdown-mark'),
-    ).toHaveClass('left-1', 'text-[10px]');
+    );
+  });
+
+  it('shows a hidden definition while its word is clicked open', () => {
+    render(
+      <ReviewSentenceOverlayText
+        targetLang='我在'
+        baseLang='I am here'
+        showEnglish
+        vocab={[
+          { surfaceForm: '我', meaning: 'me', hskLevel: 1 },
+          { surfaceForm: '在', meaning: 'at', hskLevel: 1 },
+        ]}
+        sentenceStructure='subject + verb'
+        languageSelectedState={chinese}
+        showBreakdown
+        sentenceId='sentence-1'
+        onSaveWord={jest.fn()}
+      />,
+    );
+    expect(screen.queryByText('me')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('我'));
+    expect(screen.getByText('me')).toBeInTheDocument();
+    expect(screen.getAllByTestId('word-pinyin')).toHaveLength(1);
+    expect(screen.queryByText('at')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('我'));
+    expect(screen.queryByText('me')).not.toBeInTheDocument();
   });
 
   it('shows colored pieces, pinyin, then English for a broken-down Chinese sentence', () => {

@@ -78,7 +78,7 @@ export function hiddenDefinitionStyle(
     color: 'inherit',
     textDecorationLine: 'underline',
     textDecorationColor: wordIsSaved ? color : `${color}80`,
-    textDecorationThickness: wordIsSaved ? undefined : '1px',
-    textUnderlineOffset: wordIsSaved ? undefined : '3px',
+    textDecorationThickness: wordIsSaved ? undefined : 'max(1px, 0.0625em)',
+    textUnderlineOffset: wordIsSaved ? undefined : '0.1875em',
   };
 }

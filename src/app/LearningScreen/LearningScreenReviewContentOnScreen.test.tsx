@@ -1,3 +1,4 @@
+import { moveCaption, resetCaptionPosition } from './captionPosition';
 import { act, render, screen } from '@testing-library/react';
 import { PLAYBACK_CAPTION_PLATE_CLASS } from './playbackCaptionSurface';
 import LearningScreenReviewContentOnScreen, {
@@ -125,7 +126,7 @@ describe('LearningScreenReviewContentOnScreen caption contrast', () => {
       'learning-screen-review-sentence-target-lang',
     );
     expect(target).toHaveClass('text-white');
-    expectCaptionPlate(target.parentElement?.parentElement ?? null);
+    expectCaptionPlate(target.parentElement?.parentElement?.parentElement ?? null);
   });
 
   it('puts a brick in the middle of the sentence overlay while that sentence is breaking down', () => {
@@ -144,7 +145,7 @@ describe('LearningScreenReviewContentOnScreen caption contrast', () => {
 
     const plate = screen.getByTestId(
       'learning-screen-review-sentence-target-lang',
-    ).parentElement?.parentElement;
+    ).parentElement?.parentElement?.parentElement;
     const brick = screen.getByTestId('sentence-breakdown-overlay-brick');
     expect(plate).toContainElement(brick);
     expect(plate).toHaveClass('opacity-60');
@@ -220,7 +221,7 @@ describe('LearningScreenReviewContentOnScreen caption contrast', () => {
     expect(screen.queryByText('hello')).not.toBeInTheDocument();
   });
 
-  it('raises a review sentence to the video midpoint', () => {
+  it('moves a review sentence with the dragged caption position', () => {
     mockLearningScreenState.isInReviewMode = true;
     mockLearningScreenState.firstElIdInReview = 'sentence-1';
     mockLearningScreenState.postSentencesMemoized = [
@@ -231,14 +232,18 @@ describe('LearningScreenReviewContentOnScreen caption contrast', () => {
       },
     ];
 
-    render(<LearningScreenReviewContentOnScreen captionLiftPercent={100} />);
+    render(<LearningScreenReviewContentOnScreen />);
 
     const stage = screen.getByTestId('review-overlay-stage');
     expect(stage).toHaveClass('justify-end');
-    expect(stage.style.paddingBottom).toBe('50%');
+    act(() => moveCaption({ x: 5, y: -30 }));
+    expect(stage.style.left).toBe('5%');
+    expect(stage.style.top).toBe('-30%');
+    act(() => resetCaptionPosition());
+    expect(stage.style.left).toBe('');
   });
 
-  it('leaves a review snippet on the bottom when the sentence lift is raised', () => {
+  it('keeps a review snippet at the bottom', () => {
     mockLearningScreenState.isInReviewMode = true;
     mockLearningScreenState.isSavedLoopPlayingState = 'snip-1';
     mockLearningScreenState.postSnippetsMemoized = [
@@ -251,7 +256,7 @@ describe('LearningScreenReviewContentOnScreen caption contrast', () => {
       },
     ];
 
-    render(<LearningScreenReviewContentOnScreen captionLiftPercent={40} />);
+    render(<LearningScreenReviewContentOnScreen />);
 
     const stage = screen.getByTestId('review-overlay-stage');
     expect(stage).toHaveClass('justify-end');
@@ -263,7 +268,7 @@ describe('LearningScreenReviewContentOnScreen caption contrast', () => {
     mockLearningScreenState.firstElIdInReview = 'word-1';
     mockLearningScreenState.firstWordDefinitionInReview = 'a greeting';
 
-    render(<LearningScreenReviewContentOnScreen captionLiftPercent={100} />);
+    render(<LearningScreenReviewContentOnScreen />);
 
     const stage = screen.getByTestId('review-overlay-stage');
     expect(stage).toHaveClass('justify-start');
@@ -670,7 +675,7 @@ describe('LearningScreenReviewContentOnScreen caption contrast', () => {
     act(() => publishReviewOverlayWait('sentence-1'));
     const sentencePlate = screen
       .getByTestId('learning-screen-review-sentence-target-lang')
-      .parentElement?.parentElement;
+      .parentElement?.parentElement?.parentElement;
     const sentenceWait = screen.getByTestId('review-overlay-wait');
     expect(sentencePlate).toContainElement(sentenceWait);
     expect(sentenceWait).toHaveClass('inset-0', 'items-center', 'justify-center');

@@ -70,11 +70,14 @@ const LearningScreenLeftSideContainer = ({
   return (
     <div
       data-testid='learning-screen-video-column'
+      // As large as the window allows: the rem amounts leave room for the side
+      // columns, and for the header, player controls and timeline (plus the
+      // sentence breakdown under the video while the transcript panel is open).
       className={clsx(
         'min-w-0 w-full flex-1 basis-0 xl:mx-auto xl:basis-auto',
         isRightPanelOpen
-          ? 'xl:max-w-none xl:w-[45rem]'
-          : 'mx-auto max-w-[min(50rem,calc((100dvh-18rem)*16/9))] xl:w-[min(calc(45rem+27rem+1.25rem),50rem,calc((100dvh-18rem)*16/9))]',
+          ? 'xl:max-w-none xl:w-[max(45rem,min(calc(100vw-41rem),calc((100dvh-20rem)*16/9)))]'
+          : 'mx-auto max-w-[calc((100dvh-11rem)*16/9)] xl:w-[min(calc(100vw-10rem),calc((100dvh-11rem)*16/9))]',
       )}
     >
       {isInReviewMode && selectedContentState.origin === 'netflix' ? (

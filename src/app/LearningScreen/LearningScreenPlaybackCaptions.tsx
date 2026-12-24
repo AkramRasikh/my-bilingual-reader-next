@@ -12,6 +12,7 @@ import {
   useFetchData,
   type HandleSaveWordCallTypes,
 } from '@/app/Providers/FetchDataProvider';
+import { chinese } from '@/app/languages';
 import { TargetLangFormattedChunk } from '@/app/types/content-types';
 import HighlightedText from '@/components/custom/HighlightedText';
 import getColorByIndex from '@/utils/get-color-by-index';
@@ -20,6 +21,7 @@ import {
   useHiddenHskLevels,
 } from '@/app/hsk/hidden-hsk-levels';
 import {
+  CAPTION_TEXT_SIZE_CLASS,
   PLAYBACK_CAPTION_PLATE_CLASS,
   PLAYBACK_CAPTION_SECONDARY_TEXT_CLASS,
 } from './playbackCaptionSurface';
@@ -29,7 +31,14 @@ import {
   breakdownPieceSaveHandler,
 } from './ReviewSentenceOverlayText';
 import { SentenceBreakdownOverlayBrick } from './SentenceBreakdownOverlayBrick';
-import { playbackCaptionBottom } from './captionLift';
+import {
+  captionPositionStyle,
+  useCaptionPosition,
+} from './captionPosition';
+import CaptionDragHandle from './CaptionDragHandle';
+import CaptionLabelledWords from './CaptionLabelledWords';
+import { useCaptionPlacement } from './useCaptionPlacement';
+import { useRevealedWords } from './useRevealedWords';
 import useLearningScreen from './useLearningScreen';
 import TimedVocabText, { useActiveTimedWord } from './TimedVocabText';
 import { hasTimedWords } from './utils/precise-timing';
@@ -82,7 +91,6 @@ function captionEnglish(sentence: PlaybackCaptionSentence) {
 }
 
 const CAPTION_MOVE_MS = 450;
-
 
 type CaptionBox = {
   left: number;
@@ -163,7 +171,10 @@ function CaptionLine({
     : '';
   const referenceLine = showEnglish ? english : openedBreakdownMeaning;
   const hasBreakdown = Boolean(sentence.sentenceStructure);
-  const pieces = showBreakdown ? captionBreakdownPieces(sentence) : [];
+  const { pieces, toggleRevealed } = useRevealedWords(
+    sentence.id ?? sentence.targetLang,
+    showBreakdown ? captionBreakdownPieces(sentence) : [],
+  );
   const wordMeanings = pieces.filter(
     (piece) =>
       piece.meaning && !isHskLevelHidden(hiddenHskLevels, piece.hskLevel),
@@ -183,6 +194,11 @@ function CaptionLine({
     originalContext,
     time: sentence.time,
   });
+  const isChinese = languageSelectedState === chinese;
+  // Chinese breakdowns carry their definitions as labels around the words.
+  const labelled = isChinese && pieces.length > 0;
+  const plateRef = useRef<HTMLDivElement>(null);
+  useCaptionPlacement(plateRef, isChinese, useCaptionPosition());
   const plainCaption = pieces.length === 0;
   const canSelectPlainCaption =
     plainCaption && Boolean(onSaveWord) && Boolean(sentence.id);
@@ -278,22 +294,30 @@ function CaptionLine({
 
   return (
     <div
+      ref={plateRef}
+      data-caption-plate
       data-caption-id={sentence.id}
       data-caption-role='current'
       data-caption-reviewed={reviewed ? 'on' : 'off'}
-      className={`relative overflow-hidden ${breakingDown ? 'opacity-60 ' : ''}${reviewed ? 'border border-amber-500 ' : ''}${hasBreakdown ? 'pl-5 pr-3 ' : 'px-3 '}${PLAYBACK_CAPTION_PLATE_CLASS} max-w-[90%] py-1 text-base`}
+      className={`relative overflow-hidden ${breakingDown ? 'opacity-60 ' : ''}${reviewed ? 'border border-amber-500 ' : ''}pl-[1.25em] pr-[0.75em] ${PLAYBACK_CAPTION_PLATE_CLASS} max-w-[90%] py-[0.25em] ${CAPTION_TEXT_SIZE_CLASS}`}
     >
-      {hasBreakdown ? (
-        <span
-          data-testid={`${testId}-breakdown-mark`}
-          className='pointer-events-none absolute top-1/2 left-1 -translate-y-1/2 text-[10px] leading-none opacity-70'
-          aria-hidden
-        >
-          🧱
-        </span>
-      ) : null}
+      <CaptionDragHandle
+        hasBreakdown={hasBreakdown}
+        markTestId={`${testId}-breakdown-mark`}
+      />
       {breakingDown ? <SentenceBreakdownOverlayBrick /> : null}
-      {pieces.length > 0 ? (
+      {labelled ? (
+        <CaptionLabelledWords
+          pieces={pieces}
+          hiddenHskLevels={hiddenHskLevels}
+          testId={`${testId}-target`}
+          wordsState={wordsState}
+          onSavePiece={onSavePiece}
+          sentenceId={sentence.id}
+          activeIndex={activePieceIndex}
+          onToggleRevealed={toggleRevealed}
+        />
+      ) : pieces.length > 0 ? (
         <ColoredPhraseBreakdown
           pieces={pieces}
           languageSelectedState={languageSelectedState}
@@ -302,11 +326,13 @@ function CaptionLine({
           onSavePiece={onSavePiece}
           sentenceId={sentence.id}
           activeIndex={activePieceIndex}
+          onToggleRevealed={toggleRevealed}
         />
       ) : (
         <>
         <p
           ref={targetRef}
+          data-caption-line
           data-testid={`${testId}-target`}
           className={`leading-tight${canSelectPlainCaption ? ' pointer-events-auto select-text' : ''}`}
         >
@@ -359,10 +385,10 @@ function CaptionLine({
           : null}
         </>
       )}
-      {wordMeanings.length > 0 ? (
+      {!labelled && wordMeanings.length > 0 ? (
         <p
           data-testid={`${testId}-word-meanings`}
-          className='mt-0.5 flex flex-wrap justify-center gap-x-1 text-xs leading-tight'
+          className='mt-0.5 flex flex-wrap justify-center gap-x-[0.33em] text-[0.75em] leading-tight'
         >
           {wordMeanings.map((piece) => (
             <span
@@ -377,7 +403,7 @@ function CaptionLine({
       {referenceLine ? (
         <p
           data-testid={`${testId}-base`}
-          className={`mt-0.5 text-xs leading-tight ${PLAYBACK_CAPTION_SECONDARY_TEXT_CLASS}`}
+          className={`mt-0.5 text-[0.75em] leading-tight ${PLAYBACK_CAPTION_SECONDARY_TEXT_CLASS}`}
         >
           {referenceLine}
         </p>
@@ -397,7 +423,6 @@ export function PlaybackCaptionStack({
   wordsState,
   onSaveWord,
   originalContext,
-  liftPercent = 0,
   timedVocabMediaRef,
 }: {
   previous: PlaybackCaptionSentence | null;
@@ -410,9 +435,9 @@ export function PlaybackCaptionStack({
   wordsState?: BreakdownSavedWord[];
   onSaveWord?: (params: HandleSaveWordCallTypes) => void;
   originalContext?: string;
-  liftPercent?: number;
   timedVocabMediaRef?: CaptionMediaRef;
 }) {
+  const position = useCaptionPosition();
   const containerRef = useRef<HTMLDivElement>(null);
   const boxesRef = useRef(new Map<string, CaptionBox>());
   const lastCurrentIdRef = useRef<string | null>(null);
@@ -463,14 +488,13 @@ export function PlaybackCaptionStack({
     return null;
   }
 
-  const liftedBottom = playbackCaptionBottom(liftPercent);
-
   return (
     <div
       ref={containerRef}
       data-testid='playback-captions'
+      data-caption-area
       className='pointer-events-none absolute inset-x-0 bottom-2 z-20 flex flex-col items-center gap-2 px-3'
-      style={liftedBottom ? { bottom: liftedBottom } : undefined}
+      style={captionPositionStyle(position, '0.5rem')}
     >
       <CaptionLine
         key={current.id ?? 'current'}
@@ -490,11 +514,7 @@ export function PlaybackCaptionStack({
   );
 }
 
-const LearningScreenPlaybackCaptions = ({
-  captionLiftPercent = 0,
-}: {
-  captionLiftPercent?: number;
-}) => {
+const LearningScreenPlaybackCaptions = () => {
   const {
     showPlaybackCaptionsState,
     masterPlayComprehensive,
@@ -542,7 +562,6 @@ const LearningScreenPlaybackCaptions = ({
       wordsState={wordsState}
       onSaveWord={handleSaveWord}
       originalContext={selectedContentTitleState}
-      liftPercent={captionLiftPercent}
       timedVocabMediaRef={
         isPreciseTiming && karaokeWordsState ? ref : undefined
       }

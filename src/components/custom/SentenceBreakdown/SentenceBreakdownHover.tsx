@@ -16,12 +16,15 @@ const SentenceBreakdownHover = ({
   handleBreakdownSentence,
   sentenceId,
   definitionHidden = false,
+  closeOnClick = false,
 }) => {
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const openedByTouchRef = useRef(false);
   const lastTouchToggleAtRef = useRef(Number.NEGATIVE_INFINITY);
   const ignoreDismissUntilRef = useRef(0);
+  // After a click the buttons stay away until the mouse leaves the word.
+  const clickedRef = useRef(false);
   const triggerRef = useRef<HTMLSpanElement>(null);
   const placeholder = meaning === 'n/a';
 
@@ -36,6 +39,7 @@ const SentenceBreakdownHover = ({
   };
 
   const handleOpenChange = (nextOpen: boolean) => {
+    if (nextOpen && clickedRef.current) return;
     if (openedByTouchRef.current && !nextOpen) {
       return;
     }
@@ -65,6 +69,12 @@ const SentenceBreakdownHover = ({
       openedByTouchRef.current = true;
       return true;
     });
+  };
+
+  const handleTriggerClick = () => {
+    if (!closeOnClick || openedByTouchRef.current) return;
+    clickedRef.current = true;
+    setOpen(false);
   };
 
   const handleTriggerPointerDown = (event: React.PointerEvent) => {
@@ -165,6 +175,10 @@ const SentenceBreakdownHover = ({
           }
           onPointerDownCapture={handleTriggerPointerDown}
           onTouchStart={handleTriggerTouchStart}
+          onClick={handleTriggerClick}
+          onPointerLeave={() => {
+            clickedRef.current = false;
+          }}
         >
           {surfaceForm}
         </span>

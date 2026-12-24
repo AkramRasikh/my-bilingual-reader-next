@@ -16,8 +16,15 @@ import {
   getTimeRangeProgress,
   type ReviewTimeRangePhase,
 } from './learning-screen-review-time-range';
-import { reviewCaptionPaddingBottom } from './captionLift';
-import { PLAYBACK_CAPTION_PLATE_CLASS } from './playbackCaptionSurface';
+import {
+  captionPositionStyle,
+  useCaptionPosition,
+} from './captionPosition';
+import { useCaptionPlacement } from './useCaptionPlacement';
+import {
+  CAPTION_TEXT_SIZE_CLASS,
+  PLAYBACK_CAPTION_PLATE_CLASS,
+} from './playbackCaptionSurface';
 import { SentenceBreakdownOverlayBrick } from './SentenceBreakdownOverlayBrick';
 import ReviewSentenceOverlayText from './ReviewSentenceOverlayText';
 import SentenceSnippetClips from './sentence-snippets/SentenceSnippetClips';
@@ -92,7 +99,7 @@ function ReviewOverlayPanel({
   liftForCaptions = false,
   busy = false,
   breakingDown = false,
-  captionLiftPercent = 0,
+  movable = false,
   progressBarProps,
 }: {
   children: React.ReactNode;
@@ -105,7 +112,8 @@ function ReviewOverlayPanel({
   liftForCaptions?: boolean;
   busy?: boolean;
   breakingDown?: boolean;
-  captionLiftPercent?: number;
+  /** Follows the captions' dragged position. */
+  movable?: boolean;
 }) {
   const textClassName = plain
     ? 'text-sm font-medium leading-tight break-words text-white'
@@ -119,16 +127,20 @@ function ReviewOverlayPanel({
       ? 'pointer-events-auto relative mx-auto w-fit max-w-[66.666%] px-1 py-0.5 text-white'
       : `pointer-events-auto relative mx-auto w-fit max-w-[66.666%] overflow-hidden px-4 py-1.5 ${PLAYBACK_CAPTION_PLATE_CLASS}`;
 
-  const liftedPadding =
-    anchor === 'bottom' ? reviewCaptionPaddingBottom(captionLiftPercent) : undefined;
+  const position = useCaptionPosition();
+  const moved = movable ? captionPositionStyle(position) : undefined;
+  const plateRef = useRef<HTMLDivElement>(null);
+  useCaptionPlacement(plateRef, false, position);
 
   return (
     <div
       data-testid='review-overlay-stage'
       className={`pointer-events-none absolute inset-0 flex flex-col items-center ${anchor === 'top' ? 'justify-start' : 'justify-end'} ${liftForCaptions && anchor === 'bottom' ? 'pb-28' : ''}`}
-      style={liftedPadding ? { paddingBottom: liftedPadding } : undefined}
+      style={moved && { ...moved, top: `${position.y}%` }}
     >
       <div
+        ref={movable ? plateRef : undefined}
+        data-caption-plate={movable || undefined}
         className={`${containerClassName}${busy || breakingDown ? ' opacity-60' : ''}`}
         data-review-wait={busy ? 'on' : 'off'}
         data-sentence-breakdown={breakingDown ? 'on' : 'off'}
@@ -163,10 +175,8 @@ function ReviewOverlayPanel({
 }
 
 const LearningScreenReviewContentOnScreen = ({
-  captionLiftPercent = 0,
   isRightPanelOpen = false,
 }: {
-  captionLiftPercent?: number;
   /** With the panel open the transcript row drives review; clips show there. */
   isRightPanelOpen?: boolean;
 }) => {
@@ -546,7 +556,6 @@ const LearningScreenReviewContentOnScreen = ({
       <ReviewOverlayPanel
         plain
         liftForCaptions={showPlaybackCaptionsState}
-        captionLiftPercent={captionLiftPercent}
       >
         <SentenceSnippetClips sentenceId={targetSentenceId} variant='overlay' />
       </ReviewOverlayPanel>
@@ -629,7 +638,6 @@ const LearningScreenReviewContentOnScreen = ({
       <ReviewOverlayPanel
         liftForCaptions={showPlaybackCaptionsState}
         busy={reviewWaitId === firstCustomSnippetInReview.id}
-        captionLiftPercent={captionLiftPercent}
         progress={customSnippetProgress?.progress ?? null}
         timeRangePhase={customSnippetProgress?.phase ?? null}
         progressBarProps={{
@@ -649,6 +657,7 @@ const LearningScreenReviewContentOnScreen = ({
   if (isFirstSentenceInReview) {
     return (
       <ReviewOverlayPanel
+        key='sentence'
         timeRangePhase={sentenceTimeRangePhase}
         progress={sentenceProgress}
         liftForCaptions={showPlaybackCaptionsState}
@@ -657,7 +666,7 @@ const LearningScreenReviewContentOnScreen = ({
           Boolean(firstSentenceInReview?.id) &&
           isBreakingDownSentenceArrState.includes(firstSentenceInReview.id)
         }
-        captionLiftPercent={captionLiftPercent}
+        movable
       >
         {!isRightPanelOpen && firstSentenceInReview?.id ? (
           <SentenceSnippetClips
@@ -665,23 +674,27 @@ const LearningScreenReviewContentOnScreen = ({
             variant='overlay'
           />
         ) : null}
-        <ReviewSentenceOverlayText
-          targetLang={sentenceTargetLang}
-          baseLang={sentenceBaseLang}
-          meaning={sentenceMeaning}
-          showEnglish={showSentenceEnglish}
-          vocab={firstSentenceInReview?.vocab}
-          sentenceStructure={firstSentenceInReview?.sentenceStructure}
-          languageSelectedState={languageSelectedState}
-          showBreakdown={
-            playbackCaptionBreakdownId === firstSentenceInReview?.id
-          }
-          sentenceId={firstSentenceInReview?.id}
-          time={firstSentenceInReview?.time}
-          originalContext={selectedContentTitleState}
-          wordsState={wordsState}
-          onSaveWord={handleSaveWord}
-        />
+        <div
+          className={`relative -ml-3 pl-[1.25em] ${CAPTION_TEXT_SIZE_CLASS}`}
+        >
+          <ReviewSentenceOverlayText
+            targetLang={sentenceTargetLang}
+            baseLang={sentenceBaseLang}
+            meaning={sentenceMeaning}
+            showEnglish={showSentenceEnglish}
+            vocab={firstSentenceInReview?.vocab}
+            sentenceStructure={firstSentenceInReview?.sentenceStructure}
+            languageSelectedState={languageSelectedState}
+            showBreakdown={
+              playbackCaptionBreakdownId === firstSentenceInReview?.id
+            }
+            sentenceId={firstSentenceInReview?.id}
+            time={firstSentenceInReview?.time}
+            originalContext={selectedContentTitleState}
+            wordsState={wordsState}
+            onSaveWord={handleSaveWord}
+          />
+        </div>
       </ReviewOverlayPanel>
     );
   }
@@ -695,7 +708,6 @@ const LearningScreenReviewContentOnScreen = ({
       anchor='top'
       plain
       busy={reviewWaitId === firstElIdInReview}
-      captionLiftPercent={captionLiftPercent}
     >
       <span
         data-testid='learning-screen-review-word-text'

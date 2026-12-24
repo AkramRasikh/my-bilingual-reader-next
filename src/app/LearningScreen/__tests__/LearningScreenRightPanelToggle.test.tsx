@@ -19,9 +19,10 @@ jest.mock('next/navigation', () => ({
   }),
 }));
 
-const openWidthClass = 'xl:w-[45rem]';
+const openWidthClass =
+  'xl:w-[max(45rem,min(calc(100vw-41rem),calc((100dvh-20rem)*16/9)))]';
 const closedWidthClass =
-  'xl:w-[min(calc(45rem+27rem+1.25rem),50rem,calc((100dvh-18rem)*16/9))]';
+  'xl:w-[min(calc(100vw-10rem),calc((100dvh-11rem)*16/9))]';
 
 beforeAll(() => {
   Object.defineProperty(HTMLMediaElement.prototype, 'duration', {

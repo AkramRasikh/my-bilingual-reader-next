@@ -1,5 +1,7 @@
 'use client';
 
+import type { MouseEvent } from 'react';
+import CaptionDragHandle from './CaptionDragHandle';
 import { chinese, isTrimmedLang, LanguageEnum } from '@/app/languages';
 import { type HandleSaveWordCallTypes } from '@/app/Providers/FetchDataProvider';
 import { Vocab } from '@/app/types/content-types';
@@ -12,6 +14,7 @@ import {
   useHiddenHskLevels,
 } from '@/app/hsk/hidden-hsk-levels';
 import { pinyinByWord, WordWithPinyin } from '@/app/hsk/word-pinyin';
+import { useRevealedWords } from './useRevealedWords';
 import { PhraseBreakdownPiece } from './find-breakdown-pieces-for-phrase';
 import {
   PLAYBACK_CAPTION_PLATE_CLASS,
@@ -26,6 +29,8 @@ export type BreakdownSavedWord = {
 export type BreakdownPiece = PhraseBreakdownPiece & {
   meaning?: string;
   hskLevel?: number | null;
+  /** Its hidden definition was clicked open. */
+  revealed?: boolean;
 };
 
 export function breakdownPieceSaveHandler({
@@ -67,6 +72,92 @@ function wordIsSaved(
   );
 }
 
+type SavePiece = (
+  isGoogle: boolean,
+  surfaceForm: string,
+  meaning: string,
+) => void;
+
+/** One Chinese (or other) word of a breakdown: colour, highlight and saving. */
+export function BreakdownWord({
+  piece,
+  active,
+  definitionHidden,
+  addSpace = false,
+  wordsState,
+  onSavePiece,
+  sentenceId,
+  onToggleRevealed,
+}: {
+  piece: BreakdownPiece;
+  /** Karaoke: this word is being spoken. */
+  active: boolean;
+  definitionHidden: boolean;
+  addSpace?: boolean;
+  wordsState?: BreakdownSavedWord[];
+  onSavePiece?: SavePiece;
+  sentenceId?: string;
+  onToggleRevealed?: (index: number) => void;
+}) {
+  const color = getColorByIndex(piece.index);
+  const canToggle =
+    Boolean(onToggleRevealed && piece.meaning) &&
+    (definitionHidden || Boolean(piece.revealed));
+  const handleClick = canToggle
+    ? (event: MouseEvent<HTMLElement>) => {
+        // Clicks on the save buttons bubble here through their portal.
+        if (!event.currentTarget.contains(event.target as Node)) return;
+        onToggleRevealed?.(piece.index);
+      }
+    : undefined;
+  const clickClass = canToggle ? 'pointer-events-auto cursor-pointer ' : '';
+  const activeClass = active ? 'rounded-sm bg-sky-400/45' : undefined;
+  const space = addSpace ? '\u00A0' : '';
+
+  if (!onSavePiece) {
+    return (
+      <span
+        style={definitionHidden ? hiddenDefinitionStyle(color) : { color }}
+        className={`${clickClass}${activeClass ?? ''}`}
+        onClick={handleClick}
+        data-active={active ? 'on' : undefined}
+      >
+        {piece.surfaceForm}
+        {space}
+      </span>
+    );
+  }
+
+  return (
+    <span
+      className={`pointer-events-auto ${clickClass}${activeClass ?? ''}`}
+      onClick={handleClick}
+      data-active={active ? 'on' : undefined}
+    >
+      {wordIsSaved(piece.surfaceForm, wordsState) ? (
+        <SentenceBreakdownTargetLangWord
+          color={color}
+          wordIsSaved
+          surfaceForm={piece.surfaceForm}
+          definitionHidden={definitionHidden}
+        />
+      ) : (
+        <SentenceBreakdownHover
+          handleSaveFunc={onSavePiece}
+          surfaceForm={piece.surfaceForm}
+          meaning={piece.meaning ?? ''}
+          color={color}
+          wordIsSaved={false}
+          sentenceId={sentenceId ?? ''}
+          definitionHidden={definitionHidden}
+          closeOnClick={canToggle}
+        />
+      )}
+      {space}
+    </span>
+  );
+}
+
 export function ColoredPhraseBreakdown({
   pieces,
   languageSelectedState,
@@ -77,6 +168,7 @@ export function ColoredPhraseBreakdown({
   onSavePiece,
   sentenceId,
   activeIndex = -1,
+  onToggleRevealed,
 }: {
   pieces: BreakdownPiece[];
   languageSelectedState: string;
@@ -84,19 +176,14 @@ export function ColoredPhraseBreakdown({
   withTopMargin?: boolean;
   chip?: boolean;
   wordsState?: BreakdownSavedWord[];
-  onSavePiece?: (
-    isGoogle: boolean,
-    surfaceForm: string,
-    meaning: string,
-  ) => void;
+  onSavePiece?: SavePiece;
   sentenceId?: string;
   /** Karaoke: the vocab index being spoken; its Chinese is tinted. */
   activeIndex?: number;
+  onToggleRevealed?: (index: number) => void;
 }) {
   const hiddenHskLevels = useHiddenHskLevels();
   const addSpace = !isTrimmedLang(languageSelectedState as LanguageEnum);
-  const activeClass = (index: number) =>
-    index === activeIndex ? 'rounded-sm bg-sky-400/45' : undefined;
   const readings =
     languageSelectedState === chinese
       ? pinyinByWord(pieces, hiddenHskLevels)
@@ -107,62 +194,30 @@ export function ColoredPhraseBreakdown({
       data-testid={testId}
       className={
         chip
-          ? `mx-auto flex w-fit max-w-full flex-wrap justify-center px-1.5 py-0.5 text-base leading-tight ${PLAYBACK_CAPTION_PLATE_CLASS} ${withTopMargin ? 'mt-0.5' : ''}`
-          : `flex flex-wrap justify-center text-base ${withTopMargin ? 'mt-0.5' : ''}`
+          ? `mx-auto flex w-fit max-w-full flex-wrap justify-center px-1.5 py-0.5 text-[1em] leading-tight ${PLAYBACK_CAPTION_PLATE_CLASS} ${withTopMargin ? 'mt-0.5' : ''}`
+          : `flex flex-wrap justify-center text-[1em] ${withTopMargin ? 'mt-0.5' : ''}`
       }
     >
       {pieces.map((piece, position) => {
-        const color = getColorByIndex(piece.index);
-        const definitionHidden = isHskLevelHidden(
-          hiddenHskLevels,
-          piece.hskLevel,
-        );
-        const saved = wordIsSaved(piece.surfaceForm, wordsState);
-        const active = piece.index === activeIndex ? 'on' : undefined;
-
         return (
           <WordWithPinyin
             key={`${piece.surfaceForm}-${piece.index}`}
             reading={readings[position]}
-            color={color}
+            color={getColorByIndex(piece.index)}
           >
-            {onSavePiece ? (
-              <span
-                className={`pointer-events-auto ${activeClass(piece.index) ?? ''}`}
-                data-active={active}
-              >
-                {saved ? (
-                  <SentenceBreakdownTargetLangWord
-                    color={color}
-                    wordIsSaved={saved}
-                    surfaceForm={piece.surfaceForm}
-                    definitionHidden={definitionHidden}
-                  />
-                ) : (
-                  <SentenceBreakdownHover
-                    handleSaveFunc={onSavePiece}
-                    surfaceForm={piece.surfaceForm}
-                    meaning={piece.meaning ?? ''}
-                    color={color}
-                    wordIsSaved={false}
-                    sentenceId={sentenceId ?? ''}
-                    definitionHidden={definitionHidden}
-                  />
-                )}
-                {addSpace ? '\u00A0' : ''}
-              </span>
-            ) : (
-              <span
-                style={
-                  definitionHidden ? hiddenDefinitionStyle(color) : { color }
-                }
-                className={activeClass(piece.index)}
-                data-active={active}
-              >
-                {piece.surfaceForm}
-                {addSpace ? '\u00A0' : ''}
-              </span>
-            )}
+            <BreakdownWord
+              piece={piece}
+              active={piece.index === activeIndex}
+              definitionHidden={isHskLevelHidden(
+                hiddenHskLevels,
+                piece.hskLevel,
+              )}
+              addSpace={addSpace}
+              wordsState={wordsState}
+              onSavePiece={onSavePiece}
+              sentenceId={sentenceId}
+              onToggleRevealed={onToggleRevealed}
+            />
           </WordWithPinyin>
         );
       })}
@@ -236,7 +291,10 @@ const ReviewSentenceOverlayText = ({
         ];
       })
     : [];
-  const visiblePieces = showBreakdown ? pieces : [];
+  const { pieces: visiblePieces, toggleRevealed } = useRevealedWords(
+    sentenceId ?? targetLang,
+    showBreakdown ? pieces : [],
+  );
   const wordMeanings = visiblePieces.filter(
     (piece) =>
       piece.meaning && !isHskLevelHidden(hiddenHskLevels, piece.hskLevel),
@@ -251,15 +309,10 @@ const ReviewSentenceOverlayText = ({
 
   return (
     <>
-      {hasBreakdown ? (
-        <span
-          data-testid='learning-screen-review-sentence-breakdown-mark'
-          className='pointer-events-none absolute top-1/2 left-1 z-10 -translate-y-1/2 text-[10px] leading-none opacity-70'
-          aria-hidden
-        >
-          🧱
-        </span>
-      ) : null}
+      <CaptionDragHandle
+        hasBreakdown={hasBreakdown}
+        markTestId='learning-screen-review-sentence-breakdown-mark'
+      />
       {visiblePieces.length > 0 ? (
         <ColoredPhraseBreakdown
           pieces={visiblePieces}
@@ -268,11 +321,12 @@ const ReviewSentenceOverlayText = ({
           wordsState={wordsState}
           onSavePiece={onSavePiece}
           sentenceId={sentenceId}
+          onToggleRevealed={toggleRevealed}
         />
       ) : (
         <span
           data-testid='learning-screen-review-sentence-target-lang'
-          className='text-base text-white'
+          className='text-[1em] text-white'
         >
           {targetLang}
         </span>
@@ -280,7 +334,7 @@ const ReviewSentenceOverlayText = ({
       {wordMeanings.length > 0 ? (
         <span
           data-testid='learning-screen-review-sentence-word-meanings'
-          className='mt-0.5 flex flex-wrap justify-center gap-x-1 text-xs leading-tight'
+          className='mt-0.5 flex flex-wrap justify-center gap-x-[0.33em] text-[0.75em] leading-tight'
         >
           {wordMeanings.map((piece) => (
             <span
@@ -295,7 +349,7 @@ const ReviewSentenceOverlayText = ({
       {referenceLine ? (
         <span
           data-testid='learning-screen-review-sentence-base-lang'
-          className={`mt-0.5 block text-xs leading-tight ${PLAYBACK_CAPTION_SECONDARY_TEXT_CLASS}`}
+          className={`mt-0.5 block text-[0.75em] leading-tight ${PLAYBACK_CAPTION_SECONDARY_TEXT_CLASS}`}
         >
           {referenceLine}
         </span>
