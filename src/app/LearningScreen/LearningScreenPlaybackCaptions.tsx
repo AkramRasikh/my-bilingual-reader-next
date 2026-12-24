@@ -16,6 +16,10 @@ import { TargetLangFormattedChunk } from '@/app/types/content-types';
 import HighlightedText from '@/components/custom/HighlightedText';
 import getColorByIndex from '@/utils/get-color-by-index';
 import {
+  isHskLevelHidden,
+  useHiddenHskLevels,
+} from '@/app/hsk/hidden-hsk-levels';
+import {
   PLAYBACK_CAPTION_PLATE_CLASS,
   PLAYBACK_CAPTION_SECONDARY_TEXT_CLASS,
 } from './playbackCaptionSurface';
@@ -43,6 +47,7 @@ export type PlaybackCaptionSentence = {
   vocab?: Array<{
     surfaceForm?: string;
     meaning?: string;
+    hskLevel?: number | null;
     time?: number;
     endTime?: number;
   }>;
@@ -59,6 +64,7 @@ function captionBreakdownPieces(sentence: PlaybackCaptionSentence) {
       {
         surfaceForm,
         index,
+        hskLevel: item.hskLevel,
         meaning: meaning && meaning.toLowerCase() !== 'n/a' ? meaning : '',
       },
     ];
@@ -150,6 +156,7 @@ function CaptionLine({
   onSaveWord?: (params: HandleSaveWordCallTypes) => void;
   originalContext?: string;
 }) {
+  const hiddenHskLevels = useHiddenHskLevels();
   const english = captionEnglish(sentence);
   const openedBreakdownMeaning = showBreakdown
     ? captionSentenceMeaning(sentence)
@@ -157,7 +164,10 @@ function CaptionLine({
   const referenceLine = showEnglish ? english : openedBreakdownMeaning;
   const hasBreakdown = Boolean(sentence.sentenceStructure);
   const pieces = showBreakdown ? captionBreakdownPieces(sentence) : [];
-  const wordMeanings = pieces.filter((piece) => piece.meaning);
+  const wordMeanings = pieces.filter(
+    (piece) =>
+      piece.meaning && !isHskLevelHidden(hiddenHskLevels, piece.hskLevel),
+  );
   // Karaoke on the breakdown: the spoken piece's Chinese is tinted (the
   // colours link it to its pinyin and English).
   const activePieceIndex = useActiveTimedWord(
@@ -288,7 +298,6 @@ function CaptionLine({
           pieces={pieces}
           languageSelectedState={languageSelectedState}
           testId={`${testId}-target`}
-          pinyinTestId={`${testId}-pinyin`}
           wordsState={wordsState}
           onSavePiece={onSavePiece}
           sentenceId={sentence.id}

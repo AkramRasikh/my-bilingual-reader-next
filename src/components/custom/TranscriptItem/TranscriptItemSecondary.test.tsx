@@ -30,18 +30,17 @@ describe('TranscriptItemSecondary pinyin', () => {
   it('shows pinyin for a broken-down Chinese sentence', () => {
     renderItem(mockChineseContentItem, chinese);
 
-    const container = screen.getByTestId('transcript-item-secondary');
-    const pinyinLine = within(container).getByTestId(
-      'transcript-item-secondary-pinyin',
-    );
-    expect(pinyinLine.textContent).toBe(
-      pinyin(mockChineseContentItem.targetLang, {
+    const breakdown = screen.getByTestId('sentence-breakdown-target-lang');
+    const readings = within(breakdown).getAllByTestId('word-pinyin');
+    const [firstWord] = mockChineseContentItem.vocab;
+    expect(readings[0].textContent).toBe(
+      pinyin(firstWord.surfaceForm, {
         toneType: 'symbol',
         separator: '\u2009',
       }),
     );
-    expect(pinyinLine.previousElementSibling).toHaveTextContent(
-      mockChineseContentItem.baseLang,
+    expect(readings[0].previousElementSibling).toHaveTextContent(
+      firstWord.surfaceForm,
     );
   });
 
@@ -52,7 +51,7 @@ describe('TranscriptItemSecondary pinyin', () => {
     );
 
     expect(
-      screen.queryByTestId('transcript-item-secondary-pinyin'),
+      screen.queryByTestId('word-pinyin'),
     ).not.toBeInTheDocument();
   });
 
@@ -60,7 +59,7 @@ describe('TranscriptItemSecondary pinyin', () => {
     renderItem(mockChineseContentItem, japanese);
 
     expect(
-      screen.queryByTestId('transcript-item-secondary-pinyin'),
+      screen.queryByTestId('word-pinyin'),
     ).not.toBeInTheDocument();
   });
 });

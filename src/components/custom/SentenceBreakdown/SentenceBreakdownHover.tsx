@@ -5,6 +5,7 @@ import {
   HoverCardTrigger,
 } from '@/components/ui/hover-card';
 import { Button } from '@/components/ui/button';
+import { hiddenDefinitionStyle } from '@/app/hsk/hidden-hsk-levels';
 
 const SentenceBreakdownHover = ({
   handleSaveFunc,
@@ -14,6 +15,7 @@ const SentenceBreakdownHover = ({
   wordIsSaved,
   handleBreakdownSentence,
   sentenceId,
+  definitionHidden = false,
 }) => {
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
@@ -112,6 +114,7 @@ const SentenceBreakdownHover = ({
     return (
       <span
         className={`text-black relative select-text shadow-md ${handleBreakdownSentence ? 'cursor-pointer' : ''} ${loading ? 'opacity-50' : ''}`}
+        style={definitionHidden ? hiddenDefinitionStyle(color) : undefined}
         onDoubleClick={handleDoubleClick}
       >
         {surfaceForm}
@@ -155,9 +158,11 @@ const SentenceBreakdownHover = ({
           ref={triggerRef}
           className='cursor-pointer'
           data-testid='sentence-breakdown-hover-trigger'
-          style={{
-            color,
-          }}
+          style={
+            definitionHidden
+              ? hiddenDefinitionStyle(color, wordIsSaved)
+              : { color }
+          }
           onPointerDownCapture={handleTriggerPointerDown}
           onTouchStart={handleTriggerTouchStart}
         >

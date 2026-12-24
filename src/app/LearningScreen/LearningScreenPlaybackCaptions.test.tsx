@@ -449,13 +449,10 @@ describe('PlaybackCaptionStack', () => {
       />,
     );
 
-    expect(screen.getByTestId('playback-caption-current-target')).toHaveTextContent(
-      '你好世界',
-    );
     const helloPinyin = pinyin('你好', { toneType: 'symbol', separator: ' ' });
     const worldPinyin = pinyin('世界', { toneType: 'symbol', separator: ' ' });
-    expect(screen.getByTestId('playback-caption-current-pinyin')).toHaveTextContent(
-      `${helloPinyin} ${worldPinyin}`,
+    expect(screen.getByTestId('playback-caption-current-target')).toHaveTextContent(
+      `你好${helloPinyin}世界${worldPinyin}`,
     );
     const meanings = screen.getByTestId('playback-caption-current-word-meanings');
     expect(meanings).toHaveTextContent('hello');
@@ -574,7 +571,7 @@ describe('PlaybackCaptionStack', () => {
       />,
     );
 
-    expect(screen.queryByTestId('playback-caption-current-pinyin')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('word-pinyin')).not.toBeInTheDocument();
     expect(screen.getByTestId('playback-caption-current-word-meanings')).toHaveTextContent(
       'hello',
     );

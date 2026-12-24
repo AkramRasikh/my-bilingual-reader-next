@@ -1,12 +1,17 @@
 'use client';
 
-import { pinyin } from 'pinyin-pro';
 import { chinese, isTrimmedLang, LanguageEnum } from '@/app/languages';
 import { type HandleSaveWordCallTypes } from '@/app/Providers/FetchDataProvider';
 import { Vocab } from '@/app/types/content-types';
 import SentenceBreakdownHover from '@/components/custom/SentenceBreakdown/SentenceBreakdownHover';
 import SentenceBreakdownTargetLangWord from '@/components/custom/SentenceBreakdown/SentenceBreakdownTargetLangWord';
 import getColorByIndex from '@/utils/get-color-by-index';
+import {
+  hiddenDefinitionStyle,
+  isHskLevelHidden,
+  useHiddenHskLevels,
+} from '@/app/hsk/hidden-hsk-levels';
+import { pinyinByWord, WordWithPinyin } from '@/app/hsk/word-pinyin';
 import { PhraseBreakdownPiece } from './find-breakdown-pieces-for-phrase';
 import {
   PLAYBACK_CAPTION_PLATE_CLASS,
@@ -18,7 +23,10 @@ export type BreakdownSavedWord = {
   baseForm?: string;
 };
 
-export type BreakdownPiece = PhraseBreakdownPiece & { meaning?: string };
+export type BreakdownPiece = PhraseBreakdownPiece & {
+  meaning?: string;
+  hskLevel?: number | null;
+};
 
 export function breakdownPieceSaveHandler({
   onSaveWord,
@@ -63,7 +71,6 @@ export function ColoredPhraseBreakdown({
   pieces,
   languageSelectedState,
   testId,
-  pinyinTestId,
   withTopMargin = false,
   chip = false,
   wordsState,
@@ -74,7 +81,6 @@ export function ColoredPhraseBreakdown({
   pieces: BreakdownPiece[];
   languageSelectedState: string;
   testId: string;
-  pinyinTestId: string;
   withTopMargin?: boolean;
   chip?: boolean;
   wordsState?: BreakdownSavedWord[];
@@ -87,95 +93,80 @@ export function ColoredPhraseBreakdown({
   /** Karaoke: the vocab index being spoken; its Chinese is tinted. */
   activeIndex?: number;
 }) {
+  const hiddenHskLevels = useHiddenHskLevels();
   const addSpace = !isTrimmedLang(languageSelectedState as LanguageEnum);
   const activeClass = (index: number) =>
     index === activeIndex ? 'rounded-sm bg-sky-400/45' : undefined;
-  const pinyinPieces =
+  const readings =
     languageSelectedState === chinese
-      ? pieces.map((piece) =>
-          pinyin(piece.surfaceForm, {
-            toneType: 'symbol',
-            separator: '\u2009',
-          }),
-        )
+      ? pinyinByWord(pieces, hiddenHskLevels)
       : [];
 
   return (
-    <>
-      <span
-        data-testid={testId}
-        className={
-          chip
-            ? `mx-auto flex w-fit max-w-full flex-wrap justify-center px-1.5 py-0.5 text-base leading-tight ${PLAYBACK_CAPTION_PLATE_CLASS} ${withTopMargin ? 'mt-0.5' : ''}`
-            : `flex flex-wrap justify-center text-base ${withTopMargin ? 'mt-0.5' : ''}`
-        }
-      >
-        {pieces.map((piece) => {
-          const color = getColorByIndex(piece.index);
-          const meaning = piece.meaning ?? '';
-          if (!onSavePiece) {
-            return (
+    <span
+      data-testid={testId}
+      className={
+        chip
+          ? `mx-auto flex w-fit max-w-full flex-wrap justify-center px-1.5 py-0.5 text-base leading-tight ${PLAYBACK_CAPTION_PLATE_CLASS} ${withTopMargin ? 'mt-0.5' : ''}`
+          : `flex flex-wrap justify-center text-base ${withTopMargin ? 'mt-0.5' : ''}`
+      }
+    >
+      {pieces.map((piece, position) => {
+        const color = getColorByIndex(piece.index);
+        const definitionHidden = isHskLevelHidden(
+          hiddenHskLevels,
+          piece.hskLevel,
+        );
+        const saved = wordIsSaved(piece.surfaceForm, wordsState);
+        const active = piece.index === activeIndex ? 'on' : undefined;
+
+        return (
+          <WordWithPinyin
+            key={`${piece.surfaceForm}-${piece.index}`}
+            reading={readings[position]}
+            color={color}
+          >
+            {onSavePiece ? (
               <span
-                key={`${piece.surfaceForm}-${piece.index}`}
-                style={{ color }}
+                className={`pointer-events-auto ${activeClass(piece.index) ?? ''}`}
+                data-active={active}
+              >
+                {saved ? (
+                  <SentenceBreakdownTargetLangWord
+                    color={color}
+                    wordIsSaved={saved}
+                    surfaceForm={piece.surfaceForm}
+                    definitionHidden={definitionHidden}
+                  />
+                ) : (
+                  <SentenceBreakdownHover
+                    handleSaveFunc={onSavePiece}
+                    surfaceForm={piece.surfaceForm}
+                    meaning={piece.meaning ?? ''}
+                    color={color}
+                    wordIsSaved={false}
+                    sentenceId={sentenceId ?? ''}
+                    definitionHidden={definitionHidden}
+                  />
+                )}
+                {addSpace ? '\u00A0' : ''}
+              </span>
+            ) : (
+              <span
+                style={
+                  definitionHidden ? hiddenDefinitionStyle(color) : { color }
+                }
                 className={activeClass(piece.index)}
-                data-active={piece.index === activeIndex ? 'on' : undefined}
+                data-active={active}
               >
                 {piece.surfaceForm}
                 {addSpace ? '\u00A0' : ''}
               </span>
-            );
-          }
-
-          const saved = wordIsSaved(piece.surfaceForm, wordsState);
-          return (
-            <span
-              key={`${piece.surfaceForm}-${piece.index}`}
-              className={`pointer-events-auto ${activeClass(piece.index) ?? ''}`}
-              data-active={piece.index === activeIndex ? 'on' : undefined}
-            >
-              {saved ? (
-                <SentenceBreakdownTargetLangWord
-                  color={color}
-                  wordIsSaved={saved}
-                  surfaceForm={piece.surfaceForm}
-                />
-              ) : (
-                <SentenceBreakdownHover
-                  handleSaveFunc={onSavePiece}
-                  surfaceForm={piece.surfaceForm}
-                  meaning={meaning}
-                  color={color}
-                  wordIsSaved={false}
-                  sentenceId={sentenceId ?? ''}
-                />
-              )}
-              {addSpace ? '\u00A0' : ''}
-            </span>
-          );
-        })}
-      </span>
-      {pinyinPieces.length > 0 ? (
-        <span
-          data-testid={pinyinTestId}
-          className={
-            chip
-              ? `mx-auto mt-0.5 flex w-fit max-w-full flex-wrap justify-center px-1.5 py-0.5 text-xs leading-tight ${PLAYBACK_CAPTION_PLATE_CLASS}`
-              : 'mt-0.5 flex flex-wrap justify-center text-xs leading-tight'
-          }
-        >
-          {pinyinPieces.map((syllables, index) => (
-            <span
-              key={`${syllables}-${pieces[index].index}`}
-              style={{ color: getColorByIndex(pieces[index].index) }}
-            >
-              {index > 0 ? '\u2009' : ''}
-              {syllables}
-            </span>
-          ))}
-        </span>
-      ) : null}
-    </>
+            )}
+          </WordWithPinyin>
+        );
+      })}
+    </span>
   );
 }
 
@@ -220,13 +211,14 @@ const ReviewSentenceOverlayText = ({
   wordsState,
   onSaveWord,
 }: ReviewSentenceOverlayTextProps) => {
+  const hiddenHskLevels = useHiddenHskLevels();
   const english = reviewSentenceEnglish(baseLang, meaning);
   const openedBreakdownMeaning = showBreakdown
     ? reviewSentenceMeaning(meaning)
     : '';
   const referenceLine = showEnglish ? english : openedBreakdownMeaning;
   const hasBreakdown = Boolean(sentenceStructure);
-  const pieces: Array<PhraseBreakdownPiece & { meaning: string }> = hasBreakdown
+  const pieces: BreakdownPiece[] = hasBreakdown
     ? (vocab ?? []).flatMap((item, index) => {
         const surfaceForm = item.surfaceForm?.trim();
         if (!surfaceForm) return [];
@@ -235,6 +227,7 @@ const ReviewSentenceOverlayText = ({
           {
             surfaceForm,
             index,
+            hskLevel: item.hskLevel,
             meaning:
               pieceMeaning && pieceMeaning.toLowerCase() !== 'n/a'
                 ? pieceMeaning
@@ -244,7 +237,10 @@ const ReviewSentenceOverlayText = ({
       })
     : [];
   const visiblePieces = showBreakdown ? pieces : [];
-  const wordMeanings = visiblePieces.filter((piece) => piece.meaning);
+  const wordMeanings = visiblePieces.filter(
+    (piece) =>
+      piece.meaning && !isHskLevelHidden(hiddenHskLevels, piece.hskLevel),
+  );
   const onSavePiece = breakdownPieceSaveHandler({
     onSaveWord,
     sentenceId,
@@ -269,7 +265,6 @@ const ReviewSentenceOverlayText = ({
           pieces={visiblePieces}
           languageSelectedState={languageSelectedState}
           testId='learning-screen-review-sentence-target-lang'
-          pinyinTestId='learning-screen-review-sentence-pinyin'
           wordsState={wordsState}
           onSavePiece={onSavePiece}
           sentenceId={sentenceId}
