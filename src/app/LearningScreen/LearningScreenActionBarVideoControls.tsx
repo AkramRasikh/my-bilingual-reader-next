@@ -3,17 +3,63 @@ import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import useLearningScreen from './useLearningScreen';
 import CountUpTimer from '@/components/custom/CountUpTimer';
-import { chinese } from '@/app/languages';
+import { chinese, japanese } from '@/app/languages';
 import {
   HSK_LEVEL_OPTIONS,
-  isHskLevelHidden,
   setHskLevelHidden,
   useHiddenHskLevels,
 } from '@/app/hsk/hidden-hsk-levels';
+import {
+  JLPT_LEVEL_OPTIONS,
+  setJlptLevelHidden,
+  useHiddenJlptLevels,
+} from '@/app/jlpt/hidden-jlpt-levels';
 
 const toggleRowClass = 'grid grid-cols-[1.25rem_2rem] items-center gap-2';
 const emojiClass =
   'flex size-5 shrink-0 items-center justify-center text-sm leading-none';
+
+const HiddenLevelToggles = ({
+  list,
+  options,
+  hiddenLevels,
+  onChange,
+}: {
+  list: 'HSK' | 'JLPT';
+  options: { level: number; label: string; name?: string }[];
+  hiddenLevels: number[];
+  onChange: (level: number, hidden: boolean) => void;
+}) => {
+  const id = list.toLowerCase();
+  return (
+    <div
+      role='group'
+      aria-labelledby={`${id}-definitions-label`}
+      data-testid={`${id}-definitions-toggles`}
+      className='flex flex-col gap-3 border-t pt-3'
+    >
+      <p
+        id={`${id}-definitions-label`}
+        className='w-[3.75rem] text-center text-[10px] leading-tight'
+      >
+        Hide {list} definitions
+      </p>
+      {options.map(({ level, label, name = label }) => (
+        <div key={level} className={toggleRowClass}>
+          <Label className='flex h-5 w-5 items-center justify-center text-xs leading-none whitespace-nowrap'>
+            {label}
+          </Label>
+          <Switch
+            checked={hiddenLevels.includes(level)}
+            onCheckedChange={(hidden) => onChange(level, hidden)}
+            data-testid={`${id}-${level}-switch`}
+            aria-label={`Hide ${list} ${name} definitions`}
+          />
+        </div>
+      ))}
+    </div>
+  );
+};
 
 const LearningScreenActionBarVideoControls = () => {
   const {
@@ -42,6 +88,7 @@ const LearningScreenActionBarVideoControls = () => {
     languageSelectedState,
   } = useLearningScreen();
   const hiddenHskLevels = useHiddenHskLevels();
+  const hiddenJlptLevels = useHiddenJlptLevels();
 
   return (
     <div className='flex flex-col items-center gap-3'>
@@ -167,32 +214,20 @@ const LearningScreenActionBarVideoControls = () => {
           />
         </div>
         {languageSelectedState === chinese ? (
-          <div
-            role='group'
-            aria-labelledby='hsk-definitions-label'
-            data-testid='hsk-definitions-toggles'
-            className='flex flex-col gap-3 border-t pt-3'
-          >
-            <p
-              id='hsk-definitions-label'
-              className='w-[3.75rem] text-center text-[10px] leading-tight'
-            >
-              Hide HSK definitions
-            </p>
-            {HSK_LEVEL_OPTIONS.map(({ level, label }) => (
-              <div key={level} className={toggleRowClass}>
-                <Label className='flex h-5 w-5 items-center justify-center text-xs leading-none whitespace-nowrap'>
-                  {label}
-                </Label>
-                <Switch
-                  checked={isHskLevelHidden(hiddenHskLevels, level)}
-                  onCheckedChange={(hidden) => setHskLevelHidden(level, hidden)}
-                  data-testid={`hsk-${level}-switch`}
-                  aria-label={`Hide HSK ${label} definitions`}
-                />
-              </div>
-            ))}
-          </div>
+          <HiddenLevelToggles
+            list='HSK'
+            options={HSK_LEVEL_OPTIONS}
+            hiddenLevels={hiddenHskLevels}
+            onChange={setHskLevelHidden}
+          />
+        ) : null}
+        {languageSelectedState === japanese ? (
+          <HiddenLevelToggles
+            list='JLPT'
+            options={JLPT_LEVEL_OPTIONS}
+            hiddenLevels={hiddenJlptLevels}
+            onChange={setJlptLevelHidden}
+          />
         ) : null}
       </div>
     </div>

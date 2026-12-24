@@ -10,9 +10,9 @@ import SentenceBreakdownTargetLangWord from '@/components/custom/SentenceBreakdo
 import getColorByIndex from '@/utils/get-color-by-index';
 import {
   hiddenDefinitionStyle,
-  isHskLevelHidden,
   useHiddenHskLevels,
 } from '@/app/hsk/hidden-hsk-levels';
+import { useIsDefinitionHidden } from '@/app/word-levels/hidden-definitions';
 import { pinyinByWord, WordWithPinyin } from '@/app/hsk/word-pinyin';
 import { useRevealedWords } from './useRevealedWords';
 import { PhraseBreakdownPiece } from './find-breakdown-pieces-for-phrase';
@@ -29,6 +29,7 @@ export type BreakdownSavedWord = {
 export type BreakdownPiece = PhraseBreakdownPiece & {
   meaning?: string;
   hskLevel?: number | null;
+  jlptLevel?: number | null;
   /** Its hidden definition was clicked open. */
   revealed?: boolean;
 };
@@ -183,6 +184,7 @@ export function ColoredPhraseBreakdown({
   onToggleRevealed?: (index: number) => void;
 }) {
   const hiddenHskLevels = useHiddenHskLevels();
+  const isDefinitionHidden = useIsDefinitionHidden();
   const addSpace = !isTrimmedLang(languageSelectedState as LanguageEnum);
   const readings =
     languageSelectedState === chinese
@@ -208,10 +210,7 @@ export function ColoredPhraseBreakdown({
             <BreakdownWord
               piece={piece}
               active={piece.index === activeIndex}
-              definitionHidden={isHskLevelHidden(
-                hiddenHskLevels,
-                piece.hskLevel,
-              )}
+              definitionHidden={isDefinitionHidden(piece)}
               addSpace={addSpace}
               wordsState={wordsState}
               onSavePiece={onSavePiece}
@@ -266,7 +265,7 @@ const ReviewSentenceOverlayText = ({
   wordsState,
   onSaveWord,
 }: ReviewSentenceOverlayTextProps) => {
-  const hiddenHskLevels = useHiddenHskLevels();
+  const isDefinitionHidden = useIsDefinitionHidden();
   const english = reviewSentenceEnglish(baseLang, meaning);
   const openedBreakdownMeaning = showBreakdown
     ? reviewSentenceMeaning(meaning)
@@ -283,6 +282,7 @@ const ReviewSentenceOverlayText = ({
             surfaceForm,
             index,
             hskLevel: item.hskLevel,
+            jlptLevel: item.jlptLevel,
             meaning:
               pieceMeaning && pieceMeaning.toLowerCase() !== 'n/a'
                 ? pieceMeaning
@@ -296,8 +296,7 @@ const ReviewSentenceOverlayText = ({
     showBreakdown ? pieces : [],
   );
   const wordMeanings = visiblePieces.filter(
-    (piece) =>
-      piece.meaning && !isHskLevelHidden(hiddenHskLevels, piece.hskLevel),
+    (piece) => piece.meaning && !isDefinitionHidden(piece),
   );
   const onSavePiece = breakdownPieceSaveHandler({
     onSaveWord,

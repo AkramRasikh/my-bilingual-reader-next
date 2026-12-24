@@ -16,10 +16,8 @@ import { chinese } from '@/app/languages';
 import { TargetLangFormattedChunk } from '@/app/types/content-types';
 import HighlightedText from '@/components/custom/HighlightedText';
 import getColorByIndex from '@/utils/get-color-by-index';
-import {
-  isHskLevelHidden,
-  useHiddenHskLevels,
-} from '@/app/hsk/hidden-hsk-levels';
+import { useHiddenHskLevels } from '@/app/hsk/hidden-hsk-levels';
+import { useIsDefinitionHidden } from '@/app/word-levels/hidden-definitions';
 import {
   CAPTION_TEXT_SIZE_CLASS,
   PLAYBACK_CAPTION_PLATE_CLASS,
@@ -57,6 +55,7 @@ export type PlaybackCaptionSentence = {
     surfaceForm?: string;
     meaning?: string;
     hskLevel?: number | null;
+    jlptLevel?: number | null;
     time?: number;
     endTime?: number;
   }>;
@@ -74,6 +73,7 @@ function captionBreakdownPieces(sentence: PlaybackCaptionSentence) {
         surfaceForm,
         index,
         hskLevel: item.hskLevel,
+        jlptLevel: item.jlptLevel,
         meaning: meaning && meaning.toLowerCase() !== 'n/a' ? meaning : '',
       },
     ];
@@ -165,6 +165,7 @@ function CaptionLine({
   originalContext?: string;
 }) {
   const hiddenHskLevels = useHiddenHskLevels();
+  const isDefinitionHidden = useIsDefinitionHidden();
   const english = captionEnglish(sentence);
   const openedBreakdownMeaning = showBreakdown
     ? captionSentenceMeaning(sentence)
@@ -176,8 +177,7 @@ function CaptionLine({
     showBreakdown ? captionBreakdownPieces(sentence) : [],
   );
   const wordMeanings = pieces.filter(
-    (piece) =>
-      piece.meaning && !isHskLevelHidden(hiddenHskLevels, piece.hskLevel),
+    (piece) => piece.meaning && !isDefinitionHidden(piece),
   );
   // Karaoke on the breakdown: the spoken piece's Chinese is tinted (the
   // colours link it to its pinyin and English).

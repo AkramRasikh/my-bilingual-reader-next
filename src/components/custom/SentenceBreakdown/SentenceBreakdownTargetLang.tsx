@@ -3,10 +3,8 @@ import SentenceBreakdownHover from './SentenceBreakdownHover';
 import SentenceBreakdownTargetLangWord from './SentenceBreakdownTargetLangWord';
 import { arabic, chinese, isTrimmedLang } from '@/app/languages';
 import clsx from 'clsx';
-import {
-  isHskLevelHidden,
-  useHiddenHskLevels,
-} from '@/app/hsk/hidden-hsk-levels';
+import { useHiddenHskLevels } from '@/app/hsk/hidden-hsk-levels';
+import { useIsDefinitionHidden } from '@/app/word-levels/hidden-definitions';
 import { pinyinByWord, WordWithPinyin } from '@/app/hsk/word-pinyin';
 
 const SentenceBreakdownTargetLang = ({
@@ -20,6 +18,7 @@ const SentenceBreakdownTargetLang = ({
   showPinyin,
 }) => {
   const hiddenHskLevels = useHiddenHskLevels();
+  const isDefinitionHidden = useIsDefinitionHidden();
   const isArabic = languageSelectedState === arabic;
   const addSpace = !isTrimmedLang(languageSelectedState);
   const readings =
@@ -33,14 +32,15 @@ const SentenceBreakdownTargetLang = ({
       className={clsx('flex flex-wrap', isArabic ? 'text-right' : '')}
       dir={isArabic ? 'rtl' : 'ltr'}
     >
-      {vocab.map(({ surfaceForm, meaning, sentenceId, hskLevel }, index) => {
+      {vocab.map((word, index) => {
+        const { surfaceForm, meaning, sentenceId } = word;
         const wordIsSaved = thisSentencesSavedWords?.some(
           (item) =>
             item.surfaceForm === surfaceForm || item.baseForm === surfaceForm,
         );
 
         const color = getColorByIndex(index);
-        const definitionHidden = isHskLevelHidden(hiddenHskLevels, hskLevel);
+        const definitionHidden = isDefinitionHidden(word);
 
         return (
           <li

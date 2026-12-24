@@ -36,6 +36,7 @@ import useFetchInitData from './useFetchInitData';
 import { useRouter } from 'next/navigation';
 import { LanguageEnum } from '../languages';
 import { addHskLevels, withoutHskLevels } from '../hsk/hsk-level';
+import { useJlptLevels, withoutJlptLevels } from '../jlpt/useJlptLevels';
 import { SentenceTypes } from '../types/sentence-types';
 import { WordTypes } from '../types/word-types';
 import { ContentTranscriptTypes, Snippet } from '../types/content-types';
@@ -248,6 +249,11 @@ export function FetchDataProvider({ children }: FetchDataProviderProps) {
         : next;
     },
     [],
+  );
+  // Japanese levels go only to the screens; the caches and syncs below use contentState.
+  const contentWithLevels = useJlptLevels(
+    contentState,
+    languageSelectedState === LanguageEnum.Japanese,
   );
   const [wordsState, dispatchWords] = useReducer(wordsReducer, []);
   const [wordsToReviewOnMountState, setWordsToReviewOnMountState] = useState(0);
@@ -467,7 +473,7 @@ export function FetchDataProvider({ children }: FetchDataProviderProps) {
         body: {
           language: languageSelectedState,
           contentId,
-          snippetData: withoutHskLevels(snippetData),
+          snippetData: withoutJlptLevels(withoutHskLevels(snippetData)),
         },
       })) as Snippet;
 
@@ -903,7 +909,7 @@ export function FetchDataProvider({ children }: FetchDataProviderProps) {
         dispatchContent,
         dispatchWords,
         sentencesState,
-        contentState,
+        contentState: contentWithLevels,
         wordsState,
         hasFetchedDataState,
         hasFetchInitErrorState,

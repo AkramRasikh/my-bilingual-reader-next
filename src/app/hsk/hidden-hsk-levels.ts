@@ -1,4 +1,5 @@
-import { type CSSProperties, useSyncExternalStore } from 'react';
+import type { CSSProperties } from 'react';
+import { createHiddenLevelsStore } from '../word-levels/hidden-levels-store';
 
 export const HSK_LEVEL_OPTIONS = [
   { level: 1, label: '1' },
@@ -11,53 +12,11 @@ export const HSK_LEVEL_OPTIONS = [
 ];
 
 export const HIDDEN_HSK_LEVELS_KEY = 'hidden-hsk-levels';
-const DEFAULT_HIDDEN: number[] = [1, 2, 3];
 
-const listeners = new Set<() => void>();
-let cachedRaw: string | null = null;
-let cachedLevels = DEFAULT_HIDDEN;
-
-// useSyncExternalStore needs the same array back until the stored value changes.
-function readHiddenLevels() {
-  const raw = localStorage.getItem(HIDDEN_HSK_LEVELS_KEY);
-  if (raw === cachedRaw) return cachedLevels;
-  cachedRaw = raw;
-  cachedLevels = DEFAULT_HIDDEN;
-  try {
-    const parsed = JSON.parse(raw ?? 'null');
-    if (Array.isArray(parsed)) cachedLevels = parsed;
-  } catch {
-    // Unreadable setting: use the default.
-  }
-  return cachedLevels;
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  window.addEventListener('storage', listener);
-  return () => {
-    listeners.delete(listener);
-    window.removeEventListener('storage', listener);
-  };
-}
-
-/** Levels whose definitions are hidden; remembered in localStorage. */
-export function useHiddenHskLevels() {
-  return useSyncExternalStore(
-    subscribe,
-    readHiddenLevels,
-    () => DEFAULT_HIDDEN,
-  );
-}
-
-export function setHskLevelHidden(level: number, hidden: boolean) {
-  const others = readHiddenLevels().filter((item) => item !== level);
-  localStorage.setItem(
-    HIDDEN_HSK_LEVELS_KEY,
-    JSON.stringify(hidden ? [...others, level].sort() : others),
-  );
-  listeners.forEach((listener) => listener());
-}
+export const {
+  useHiddenLevels: useHiddenHskLevels,
+  setLevelHidden: setHskLevelHidden,
+} = createHiddenLevelsStore(HIDDEN_HSK_LEVELS_KEY, [1, 2, 3]);
 
 export function isHskLevelHidden(
   hiddenLevels: number[],
