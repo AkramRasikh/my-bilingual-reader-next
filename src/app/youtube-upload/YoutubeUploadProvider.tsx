@@ -20,6 +20,7 @@ import { useFetchData } from '../Providers/FetchDataProvider';
 import type { PreciseProgress } from './upload-steps';
 import type { UploadDraft, UploadDraftSummary } from '../types/upload-draft-types';
 import { getYoutubeVideoId } from '@/utils/youtube-video-id';
+import { useReframe } from './useReframe';
 import { findBrowserDraft } from './browser-drafts';
 import { createDraftSaver } from './draft-saver';
 
@@ -56,6 +57,13 @@ export type YoutubeFormat = {
 const sameVideo = (a: string, b: string) =>
   a === b || (!!getYoutubeVideoId(a) && getYoutubeVideoId(a) === getYoutubeVideoId(b));
 
+const startReframe = (key: string) =>
+  fetch('/api/reframeVideo', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key, action: 'start' }),
+  });
+
 function useUploadState() {
   const [drafts, setDrafts] = useState<UploadDraftSummary[]>([]);
   const [draftKey, setDraftKey] = useState('');
@@ -63,6 +71,9 @@ function useUploadState() {
   const [savedBatches, setSavedBatches] = useState<Batch[] | null>(null);
   const [saveDraft] = useState(() => createDraftSaver(setDraftError));
   const [precise, setPrecise] = useState(false);
+  // The checkbox for the next download, and what the open upload was started as.
+  const [singlePerson, setSinglePerson] = useState(false);
+  const [openSinglePerson, setOpenSinglePerson] = useState(false);
   const [sourceCues, setSourceCues] = useState<Cue[]>([]);
   const [sourceForm, setSourceForm] = useState<FormData>();
   const [preciseProgress, setPreciseProgress] =
@@ -130,6 +141,9 @@ function useUploadState() {
       d.form.language === form.language && sameVideo(d.form.url, form.url.trim()),
   );
 
+  const reframeWanted = openSinglePerson && !formatSelectionRequired;
+  const reframe = useReframe(draftKey, reframeWanted);
+
   const saveBatches = useCallback(
     (batches: Batch[]) => {
       if (draftKey) saveDraft(draftKey, { batches });
@@ -173,6 +187,11 @@ function useUploadState() {
   };
 
   const uploadContentToDb = async (reviewed?: ContentTranscriptTypes[]) => {
+    if (reframe.pending) {
+      setMessage('Wait until the video has been reframed.');
+      setLoading(false);
+      return;
+    }
     if (
       sourceCues.length &&
       (!reviewed || JSON.stringify(form) !== JSON.stringify(sourceForm))
@@ -193,6 +212,7 @@ function useUploadState() {
           publicVideoUrl: publicAudioUrlState
             .replace(/\.mp3$/, '.mp4')
             .replace('youtube', 'youtube-video'),
+          isSinglePerson: openSinglePerson,
           transcript:
             reviewed ??
             transcriptState.map(({ originalIndex, ...rest }) => rest),
@@ -280,6 +300,7 @@ function useUploadState() {
     transcript: (ContentTranscriptTypes | DraftRow)[];
     batches: Batch[] | null;
     uploaded: boolean;
+    singlePerson: boolean;
   }) => {
     const transcript = upload.transcript.map((item, originalIndex) => ({
       ...item,
@@ -289,6 +310,7 @@ function useUploadState() {
     setDraftKey(upload.key);
     setSavedBatches(upload.batches);
     setUploaded(upload.uploaded);
+    setOpenSinglePerson(upload.singlePerson && !!upload.key);
     setPreciseProgress(null);
     setSourceCues(upload.sourceCues ?? []);
     setSourceForm(upload.form);
@@ -328,15 +350,23 @@ function useUploadState() {
         const restored = await fetch('/api/getYoutubeVideo', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...source.form, mediaOnly: true }),
+          body: JSON.stringify({
+            ...source.form,
+            singlePerson: source.singlePerson,
+            mediaOnly: true,
+          }),
         });
         media = await restored.json();
         if (!restored.ok) throw Error((media as { error?: string }).error);
+        // The earlier result went with the file, so its status is out of date.
+        if (source.singlePerson && !media.formatSelectionRequired)
+          await startReframe(key);
       }
       const restoredForm = source.form as FormData;
       clearFormatSelection();
       setForm(restoredForm);
       setPrecise(!!source.sourceCues);
+      setSinglePerson(!!source.singlePerson);
       openUpload({
         key,
         form: restoredForm,
@@ -345,6 +375,7 @@ function useUploadState() {
         transcript: progress?.transcript ?? source.transcript,
         batches: progress?.batches ?? null,
         uploaded: draft.uploaded,
+        singlePerson: !!source.singlePerson,
       });
       setDraftError(null);
       if (media.formatSelectionRequired) askForFormat(media);
@@ -367,6 +398,7 @@ function useUploadState() {
           title: form.title,
           language: form.language,
           precise: precise && isPreciseLanguage(form.language),
+          singlePerson,
         }),
       });
 
@@ -386,6 +418,7 @@ function useUploadState() {
           transcript: data.transcript,
           batches: browserDraft,
           uploaded: false,
+          singlePerson,
         });
         setDraftError(
           data.draftKey ? null : 'the draft folder could not be written',
@@ -430,8 +463,10 @@ function useUploadState() {
 
       const data = await res.json();
       if (res.ok) {
-        setFormatSelectionRequired(false);
+        // Before the format flag clears, so an old status is never shown.
+        if (openSinglePerson && draftKey) await startReframe(draftKey);
         setFormatDialogOpen(false);
+        setFormatSelectionRequired(false);
         setMessage('Video downloaded.');
       } else {
         setFormatRetryError(data.error ?? 'Video download failed');
@@ -485,6 +520,10 @@ function useUploadState() {
     drafts,
     draftKey,
     draftError,
+    singlePerson,
+    setSinglePerson,
+    reframe,
+    reframeWanted,
     matchingDraft,
     resumeDraft,
     savedBatches,

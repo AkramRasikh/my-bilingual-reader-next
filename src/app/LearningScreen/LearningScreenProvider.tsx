@@ -164,9 +164,7 @@ export interface LearningScreenContextTypes {
   trackCurrentState: boolean;
   setTrackCurrentState: React.Dispatch<React.SetStateAction<boolean>>;
   showPlaybackCaptionsState: boolean;
-  setShowPlaybackCaptionsState: React.Dispatch<
-    React.SetStateAction<boolean>
-  >;
+  setShowPlaybackCaptionsState: React.Dispatch<React.SetStateAction<boolean>>;
   showWordHintsState: boolean;
   setShowWordHintsState: React.Dispatch<React.SetStateAction<boolean>>;
   playbackCaptionBreakdownId: string | null;
@@ -277,9 +275,7 @@ export interface LearningScreenContextTypes {
   setKaraokeWordsState: React.Dispatch<React.SetStateAction<boolean>>;
   /** Captions show each broken-down sentence's breakdown without asking. */
   breakdownOpenByDefaultState: boolean;
-  setBreakdownOpenByDefaultState: React.Dispatch<
-    React.SetStateAction<boolean>
-  >;
+  setBreakdownOpenByDefaultState: React.Dispatch<React.SetStateAction<boolean>>;
   /** Custom sentence snippets (YouTube): clips, focus and handlers. */
   sentenceSnippets: SentenceSnippetsApi;
   /** This content's sentence snippet records (origin: 'sentence'). */
@@ -363,8 +359,10 @@ export const LearningScreenProvider = ({
   const lastSavedLoopSnippetIdRef = useRef<string | null>(null);
 
   const [elapsed, setElapsed] = useState(0);
-  const { isRunning: countUpTimerIsRunning, onTimerPress: onCountUpTimerPress } =
-    useCountUpTimer(elapsed, setElapsed);
+  const {
+    isRunning: countUpTimerIsRunning,
+    onTimerPress: onCountUpTimerPress,
+  } = useCountUpTimer(elapsed, setElapsed);
   const [errorVideoState, setErrorVideoState] = useState(false);
   const [enableWordReviewState, setEnableWordReviewState] = useState(true);
   const [enableTranscriptReviewState, setEnableTranscriptReviewState] =
@@ -379,10 +377,8 @@ export const LearningScreenProvider = ({
   );
   // Custom snippets saved outside review mode carry reviewData and are their
   // own review type.
-  const [
-    enableCustomSnippetReviewState,
-    setEnableCustomSnippetReviewState,
-  ] = useState(true);
+  const [enableCustomSnippetReviewState, setEnableCustomSnippetReviewState] =
+    useState(true);
   // "only words in custom snippets": off by default, not persisted.
   const [onlyCustomSnippetWordsState, setOnlyCustomSnippetWordsState] =
     useState(false);
@@ -502,8 +498,8 @@ export const LearningScreenProvider = ({
       contentSnippets?.length === 0
         ? false
         : contentSnippets.some(
-          (item) => item?.time.toFixed(1) === currentTime.toFixed(1),
-        );
+            (item) => item?.time.toFixed(1) === currentTime.toFixed(1),
+          );
 
     if (hasThisSnippet) {
       return null;
@@ -950,10 +946,13 @@ export const LearningScreenProvider = ({
   const handleBreakdownMasterSentence = async () => {
     const reviewSentenceOnScreen =
       isInReviewMode && firstElIdInReview
-        ? postSentencesMemoized.find((sentence) => sentence.id === firstElIdInReview)
+        ? postSentencesMemoized.find(
+            (sentence) => sentence.id === firstElIdInReview,
+          )
         : undefined;
     const sentenceForBreakdown = reviewSentenceOnScreen
-      ? sentenceMapMemoized[reviewSentenceOnScreen.id] ?? masterPlayComprehensive
+      ? (sentenceMapMemoized[reviewSentenceOnScreen.id] ??
+        masterPlayComprehensive)
       : masterPlayComprehensive;
     if (!sentenceForBreakdown) return null;
     const alreadyHasBreakdown = Boolean(sentenceForBreakdown.sentenceStructure);
@@ -968,11 +967,9 @@ export const LearningScreenProvider = ({
     }
 
     const prevSentence =
-      formattedTranscriptMemoized[sentenceForBreakdown.index - 1]
-        ?.targetLang;
+      formattedTranscriptMemoized[sentenceForBreakdown.index - 1]?.targetLang;
     const nextSentence =
-      formattedTranscriptMemoized[sentenceForBreakdown.index + 1]
-        ?.targetLang;
+      formattedTranscriptMemoized[sentenceForBreakdown.index + 1]?.targetLang;
 
     try {
       setIsBreakingDownSentenceArrState((prev) => [
@@ -1030,8 +1027,8 @@ export const LearningScreenProvider = ({
       fieldToUpdate: isRemoveReview
         ? { removeReview: true }
         : {
-          reviewData: nextDue || nextScheduledOptions['1'].card,
-        },
+            reviewData: nextDue || nextScheduledOptions['1'].card,
+          },
       contentIndex: contentIndex,
       isRemoveReview,
       indexKey: selectedContentStateMemoized.id,
@@ -1361,7 +1358,9 @@ export const LearningScreenProvider = ({
     if (!firstElIdInReview) {
       return null;
     }
-    const firstWord = postWordsMemoized.find((word) => word.id === firstElIdInReview);
+    const firstWord = postWordsMemoized.find(
+      (word) => word.id === firstElIdInReview,
+    );
     return firstWord?.definition || null;
   }, [firstElIdInReview, postWordsMemoized]);
 
@@ -1369,7 +1368,9 @@ export const LearningScreenProvider = ({
     if (!firstElIdInReview) {
       return null;
     }
-    const firstWord = postWordsMemoized.find((word) => word.id === firstElIdInReview);
+    const firstWord = postWordsMemoized.find(
+      (word) => word.id === firstElIdInReview,
+    );
     if (!firstWord) {
       return null;
     }

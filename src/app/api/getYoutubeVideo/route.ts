@@ -1,9 +1,9 @@
-import type { ContentTranscriptTypes } from "@/app/types/content-types";
-import { startDraft } from "../uploadDrafts/drafts";
+import type { ContentTranscriptTypes } from '@/app/types/content-types';
+import { startDraft } from '../uploadDrafts/drafts';
 import {
   runYoutubeDownload,
   type YoutubeDownloadBody,
-} from "./runYoutubeDownload";
+} from './runYoutubeDownload';
 
 export async function POST(req: Request) {
   try {
@@ -26,9 +26,10 @@ export async function POST(req: Request) {
           formatSelectionRequired: !!result.body.formatSelectionRequired,
           formats,
           formatListError,
+          singlePerson: body.singlePerson === true,
         });
       } catch (error) {
-        console.error("Could not save the upload draft", error);
+        console.error('Could not save the upload draft', error);
       }
     }
     return Response.json(result.body, { status: result.status });

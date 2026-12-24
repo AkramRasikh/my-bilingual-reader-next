@@ -14,6 +14,7 @@ import { downloadBaseLangHumanSubs } from './downloadBaseLangMachineSubs';
 import { downloadYoutubeAudio } from './downloadYoutubeAudio';
 import { sanitizeFilename } from './santizeFilename';
 import { downloadYoutubeVideo } from './downloadYoutubeVideo';
+import { restoreOriginalVideo } from './videoFiles';
 import { listYoutubeFormats } from './listYoutubeFormats';
 import { isYoutubeFormatId, type YoutubeFormat } from './youtubeFormats';
 import { getYoutubeVideoId } from '@/utils/youtube-video-id';
@@ -64,6 +65,8 @@ export type YoutubeDownloadBody = {
   title?: string;
   language?: string;
   retryVideoOnly?: boolean;
+  /** Prefer 1080p: reframing zooms in, then makes the result 720p. */
+  singlePerson?: boolean;
   /** Fetch missing media for a saved draft, leaving its transcript alone. */
   mediaOnly?: boolean;
   videoFormatId?: string;
@@ -161,6 +164,7 @@ const downloadMissingMedia = async ({
   url,
   title,
   language,
+  singlePerson,
 }: YoutubeDownloadBody): Promise<YoutubeDownloadResponse> => {
   if (!url || !title || !language)
     return {
@@ -175,10 +179,12 @@ const downloadMissingMedia = async ({
       automaticClient: isPreciseLanguage(language),
     });
   const videoReady =
+    (await restoreOriginalVideo(baseName)) ||
     fs.existsSync(path.join(youtubeVideoPath, `${baseName}.mp4`)) ||
     (await downloadYoutubeVideo({
       outTemplate: path.join(youtubeVideoPath, `${baseName}.%(ext)s`),
       url,
+      highQuality: singlePerson,
     }));
   return {
     status: 200,
@@ -284,11 +290,15 @@ export async function runYoutubeDownload(
     console.log('## failed to get audio ', error);
   }
   try {
+    // A fresh start must not pick up a video that was already reframed.
     if (audioDownloaded)
-      videoDownloaded = await downloadYoutubeVideo({
-        outTemplate: videoOutputPath,
-        url,
-      });
+      videoDownloaded =
+        (await restoreOriginalVideo(baseName)) ||
+        (await downloadYoutubeVideo({
+          outTemplate: videoOutputPath,
+          url,
+          highQuality: input.singlePerson,
+        }));
   } catch (error) {
     console.log('## failed to get video ', error);
   }

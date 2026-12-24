@@ -9,8 +9,15 @@ import { v4 as uuidv4 } from 'uuid';
 
 export async function POST(req: Request) {
   try {
-    const { url, title, language, publicAudioUrl, publicVideoUrl, transcript } =
-      await req.json();
+    const {
+      url,
+      title,
+      language,
+      publicAudioUrl,
+      publicVideoUrl,
+      transcript,
+      isSinglePerson,
+    } = await req.json();
 
     let contentUploaded = false;
     let audioUploaded = false;
@@ -65,6 +72,7 @@ export async function POST(req: Request) {
       content: transcript,
       url,
       createdAt: new Date().toISOString(),
+      ...(isSinglePerson === true ? { isSinglePerson } : {}),
     };
     const resUploadContent = await addContentLogic({
       id,

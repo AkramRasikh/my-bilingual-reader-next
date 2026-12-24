@@ -16,11 +16,14 @@ export const downloadYoutubeVideo = async ({
   url,
   videoFormatId,
   audioFormatId,
+  highQuality = false,
 }: {
   outTemplate: string;
   url: string;
   videoFormatId?: string;
   audioFormatId?: string;
+  /** Try 1080p before 720p. */
+  highQuality?: boolean;
 }) => {
   if (videoFormatId || audioFormatId) {
     if (
@@ -53,21 +56,16 @@ export const downloadYoutubeVideo = async ({
     return true;
   }
 
-  try {
-    await execa('yt-dlp', ['-f', '136+140', '-o', outTemplate, url], {
-      stdio: 'inherit',
-    });
-    return true;
-  } catch (err) {
-    console.error('Failed with 136+140:', err);
+  const choices = [...(highQuality ? ['137+140'] : []), '136+140', '18+18'];
+  for (const formats of choices) {
     try {
-      await execa('yt-dlp', ['-f', '18+18', '-o', outTemplate, url], {
+      await execa('yt-dlp', ['-f', formats, '-o', outTemplate, url], {
         stdio: 'inherit',
       });
       return true;
-    } catch (err2) {
-      console.error('## Failed with 18+18:', err2);
-      return false;
+    } catch (err) {
+      console.error(`Failed with ${formats}:`, err);
     }
   }
+  return false;
 };

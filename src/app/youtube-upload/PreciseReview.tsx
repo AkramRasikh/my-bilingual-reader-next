@@ -44,6 +44,7 @@ export default function PreciseReview() {
     setPreciseProgress,
     savedBatches,
     saveBatches,
+    reframe,
   } = useYoutubeUpload();
   const language = isPreciseLanguage(sourceForm?.language)
     ? sourceForm.language
@@ -273,6 +274,7 @@ export default function PreciseReview() {
           disabled={
             busy ||
             loading ||
+            reframe.pending ||
             formatSelectionRequired ||
             !!missing ||
             !!unanalysed
