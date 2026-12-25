@@ -28,6 +28,7 @@ export type BreakdownPiece = PhraseBreakdownPiece & {
   meaning?: string;
   hskLevel?: number | null;
   jlptLevel?: number | null;
+  commonRank?: number | null;
   transliteration?: string;
   romaji?: string;
   /** Its hidden definition was clicked open. */
@@ -281,6 +282,7 @@ const ReviewSentenceOverlayText = ({
             index,
             hskLevel: item.hskLevel,
             jlptLevel: item.jlptLevel,
+            commonRank: item.commonRank,
             transliteration: item.transliteration,
             romaji: item.romaji,
             meaning:

@@ -3,7 +3,12 @@ import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import useLearningScreen from './useLearningScreen';
 import CountUpTimer from '@/components/custom/CountUpTimer';
-import { chinese, japanese } from '@/app/languages';
+import { chinese, french, japanese } from '@/app/languages';
+import {
+  FRENCH_COMMON_WORDS_OPTIONS,
+  setHiddenFrenchCommonWords,
+  useHiddenFrenchCommonWords,
+} from '@/app/french/hidden-french-common-words';
 import {
   HSK_LEVEL_OPTIONS,
   setHskLevelHidden,
@@ -55,6 +60,63 @@ const HiddenLevelToggles = ({
             data-testid={`${id}-${level}-switch`}
             aria-label={`Hide ${list} ${name} definitions`}
           />
+        </div>
+      ))}
+    </div>
+  );
+};
+
+/** One choice, so radio buttons, drawn like the switches around them. */
+const HiddenCommonWordsChoice = () => {
+  const hiddenCommonWords = useHiddenFrenchCommonWords();
+  return (
+    <div
+      role='radiogroup'
+      aria-labelledby='french-definitions-label'
+      data-testid='french-definitions-toggles'
+      className='flex flex-col gap-3 border-t pt-3'
+      onKeyDown={(event) => {
+        // Arrows pick another option here; elsewhere they move the loop.
+        if (event.key.startsWith('Arrow')) event.stopPropagation();
+      }}
+    >
+      <p
+        id='french-definitions-label'
+        className='w-[3.75rem] text-center text-[10px] leading-tight'
+      >
+        Hide common words
+      </p>
+      {FRENCH_COMMON_WORDS_OPTIONS.map(({ count, label, name }) => (
+        <div
+          key={count}
+          className='grid grid-cols-[1.625rem_2rem] items-center gap-0.5'
+        >
+          <Label className='flex h-5 items-center justify-center text-[10px] leading-none tracking-tighter whitespace-nowrap'>
+            {label}
+          </Label>
+          <span className='relative inline-flex h-[1.15rem] w-8'>
+            <input
+              type='radio'
+              name='hidden-french-common-words'
+              checked={hiddenCommonWords === count}
+              onChange={() => setHiddenFrenchCommonWords(count)}
+              onClick={(event) => {
+                // After a mouse click, arrow keys go back to moving the loop.
+                if (event.detail > 0) event.currentTarget.blur();
+              }}
+              data-testid={`french-${count}-radio`}
+              aria-label={name}
+              className='peer absolute inset-0 z-10 m-0 size-full cursor-pointer opacity-0'
+            />
+            <span
+              aria-hidden
+              className='bg-input peer-checked:bg-primary peer-focus-visible:ring-ring/50 dark:bg-input/80 dark:peer-checked:bg-primary absolute inset-0 rounded-full border border-transparent shadow-xs transition-all peer-focus-visible:ring-[3px]'
+            />
+            <span
+              aria-hidden
+              className='bg-background dark:bg-foreground dark:peer-checked:bg-primary-foreground absolute top-1/2 left-px size-4 -translate-y-1/2 rounded-full transition-transform peer-checked:translate-x-[calc(100%-2px)]'
+            />
+          </span>
         </div>
       ))}
     </div>
@@ -229,6 +291,7 @@ const LearningScreenActionBarVideoControls = () => {
             onChange={setJlptLevelHidden}
           />
         ) : null}
+        {languageSelectedState === french ? <HiddenCommonWordsChoice /> : null}
       </div>
     </div>
   );

@@ -10,8 +10,8 @@ const SentenceBreakdownSyntacticStructure = ({ vocab, hoveredXStates }) => {
       data-testid='sentence-breakdown-structure'
       className='flex flex-wrap gap-1'
     >
-      {vocab.map(({ meaning, hskLevel, jlptLevel }, index) => {
-        if (isDefinitionHidden({ hskLevel, jlptLevel })) return null;
+      {vocab.map((word, index) => {
+        if (isDefinitionHidden(word)) return null;
         const isInHoveredState = hoveredXStates === index;
 
         return (
@@ -31,7 +31,7 @@ const SentenceBreakdownSyntacticStructure = ({ vocab, hoveredXStates }) => {
               }}
             >
               <span className='m-auto' style={{ fontSize: 12 }}>
-                {meaning}
+                {word.meaning}
               </span>
             </div>
           </li>

@@ -15,7 +15,7 @@ import {
 import { TargetLangFormattedChunk } from '@/app/types/content-types';
 import HighlightedText from '@/components/custom/HighlightedText';
 import getColorByIndex from '@/utils/get-color-by-index';
-import { hasWordReadings } from '@/app/word-levels/word-readings';
+import { hasWordLabels } from '@/app/word-levels/word-readings';
 import { useIsDefinitionHidden } from '@/app/word-levels/hidden-definitions';
 import {
   CAPTION_TEXT_SIZE_CLASS,
@@ -55,6 +55,7 @@ export type PlaybackCaptionSentence = {
     meaning?: string;
     hskLevel?: number | null;
     jlptLevel?: number | null;
+    commonRank?: number | null;
     transliteration?: string;
     romaji?: string;
     time?: number;
@@ -75,6 +76,7 @@ function captionBreakdownPieces(sentence: PlaybackCaptionSentence) {
         index,
         hskLevel: item.hskLevel,
         jlptLevel: item.jlptLevel,
+        commonRank: item.commonRank,
         transliteration: item.transliteration,
         romaji: item.romaji,
         meaning: meaning && meaning.toLowerCase() !== 'n/a' ? meaning : '',
@@ -196,8 +198,8 @@ function CaptionLine({
     originalContext,
     time: sentence.time,
   });
-  const withLabels = hasWordReadings(languageSelectedState);
-  // Chinese and Japanese breakdowns carry their definitions as labels around the words.
+  const withLabels = hasWordLabels(languageSelectedState);
+  // Chinese, Japanese and French breakdowns carry their definitions as labels around the words.
   const labelled = withLabels && pieces.length > 0;
   const plateRef = useRef<HTMLDivElement>(null);
   useCaptionPlacement(plateRef, withLabels, useCaptionPosition());
