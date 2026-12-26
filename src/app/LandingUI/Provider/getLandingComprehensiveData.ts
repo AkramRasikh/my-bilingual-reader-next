@@ -28,17 +28,6 @@ interface GetLandingComprehensiveDataParams {
   wordsState: WordTypes[];
 }
 
-const safeParseArray = <T>(value: string | null): T[] => {
-  if (!value) return [];
-
-  try {
-    const parsed = JSON.parse(value) as T[] | null;
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-};
-
 export const getLandingComprehensiveData = ({
   contentState,
   wordsState,
@@ -82,22 +71,4 @@ export const getLandingComprehensiveData = ({
   });
 
   return contentMetaData.sort((a, b) => b.dueSentences - a.dueSentences);
-};
-
-export const getLandingComprehensiveDataByLanguage = (
-  language: string,
-): LandingComprehensiveType[] => {
-  if (typeof window === 'undefined') {
-    return [];
-  }
-
-  const contentState = safeParseArray<ContentStateTypes>(
-    localStorage.getItem(`${language}-contentState`),
-  );
-  const wordsState = safeParseArray<WordTypes>(localStorage.getItem(`${language}-wordsState`));
-
-  return getLandingComprehensiveData({
-    contentState,
-    wordsState,
-  });
 };
