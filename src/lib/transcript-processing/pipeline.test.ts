@@ -2,7 +2,10 @@
 import {
   active,
   assemble,
-  isUnanalysed,
+  isOverlong,
+  isUntranslated,
+  isUntried,
+  type Cue,
   parseCues,
   publish,
   windows,
@@ -87,13 +90,22 @@ if (process.env.CHINESE_FIXTURE)
     expect(active(rows, 13.9)).toBeUndefined();
   });
 
-test('isUnanalysed: no translation and no words', () => {
-  expect(isUnanalysed({ baseLang: '', vocab: [] })).toBe(true);
-  expect(isUnanalysed({ baseLang: '  ', vocab: [] })).toBe(true);
-  expect(isUnanalysed({ baseLang: 'OK', vocab: [] })).toBe(false);
-  expect(
-    isUnanalysed({ baseLang: '', vocab: [{ start: 0, end: 1, surfaceForm: '好', meaning: 'OK' }] }),
-  ).toBe(false);
+test('untried rows are untranslated rows whose analysis never ran', () => {
+  expect(isUntranslated({ baseLang: '  ' })).toBe(true);
+  expect(isUntranslated({ baseLang: 'OK' })).toBe(false);
+  expect(isUntried({ baseLang: '', review: 'Source cue' })).toBe(true);
+  expect(isUntried({ baseLang: '' })).toBe(true);
+  expect(isUntried({ baseLang: '', review: 'Error: failed' })).toBe(false);
+  expect(isUntried({ baseLang: 'OK', review: 'Source cue' })).toBe(false);
+});
+test('overlong rows join many subtitles', () => {
+  const cues = Array.from({ length: 6 }, (_, i) => ({
+    start: i * 10,
+    text: '好'.repeat(10),
+  })) as Cue[];
+  expect(isOverlong({ start: 0, end: 60 }, { cues })).toBe(true);
+  expect(isOverlong({ start: 0, end: 40 }, { cues })).toBe(false);
+  expect(isOverlong({ start: 0, end: 60 }, { cues }, 'french')).toBe(false);
 });
 
 describe('French (spaced) transcripts', () => {

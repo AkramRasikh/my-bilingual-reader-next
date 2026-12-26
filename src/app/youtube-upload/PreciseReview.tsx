@@ -4,7 +4,9 @@ import {
   active,
   assemble,
   isPreciseLanguage,
-  isUnanalysed,
+  isOverlong,
+  isUntranslated,
+  isUntried,
   publish,
   windows,
   type DraftRow,
@@ -31,6 +33,8 @@ function label(word: DraftRow['vocab'][number]) {
   if (word.endEstimated) return 'Estimated end';
   return 'Model';
 }
+// Enough to work through without burying the rest of the page.
+const maxAttention = 10;
 const initialRows = (b: Batch) => b.rows ?? assemble(b);
 export default function PreciseReview() {
   const {
@@ -57,7 +61,7 @@ export default function PreciseReview() {
       rows: assemble(b),
     }));
   });
-  const [status, setStatus] = useState('Ready to align and analyse');
+  const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState('All');
   const [time, setTime] = useState(0);
@@ -131,7 +135,8 @@ export default function PreciseReview() {
         index,
         language,
       );
-      if (controller.signal.aborted) setStatus('Stopped. Resume to continue.');
+      setStatus('');
+      if (controller.signal.aborted) setStatus('Stopped. Everything finished so far is saved.');
     } catch (e) {
       setStatus(String(e));
     } finally {
@@ -210,29 +215,87 @@ export default function PreciseReview() {
     .filter(({ b }) => initialRows(b).some(matches));
   const lastPage = Math.max(0, Math.ceil(visible.length / 3) - 1);
   const pageIndex = Math.min(lastPage, page);
-  const missing = rows.filter((r) => r.review).length;
-  const unanalysed = rows.filter(isUnanalysed).length;
+  const untranslated = rows.filter(isUntranslated).length;
+  const untried = rows.filter(isUntried).length;
+  // Lines worth the user's time: failed, flagged, or too long to study from.
+  const attention = batches.flatMap((batch, i) =>
+    initialRows(batch)
+      .filter((r) =>
+        isUntranslated(r)
+          ? !isUntried(r)
+          : r.review || (!r.manual && isOverlong(r, batch, language)),
+      )
+      .map((row) => ({ i, row })),
+  );
+  const optional = attention.filter(({ row }) => !isUntranslated(row)).length;
+  const retryable = batches.some((b) => {
+    const list = initialRows(b);
+    return list.some(isUntranslated) && !list.some((r) => r.manual);
+  });
+  const ready = !untranslated && !busy;
+  const plural = (n: number, one: string, many: string) =>
+    n + ' ' + (n === 1 ? one : many);
+  const summary = busy
+    ? `Preparing: ${rows.length - untranslated} of ${rows.length} lines translated`
+    : ready
+      ? 'Ready to upload'
+      : untried === rows.length
+        ? `${rows.length} subtitle lines to translate and break down`
+        : untried
+          ? plural(untranslated, 'line is', 'lines are') + ' not translated yet'
+          : plural(untranslated, 'line needs', 'lines need') + ' a translation';
   // Feeds the step guide; counts change only as batches finish or rows are edited.
   useEffect(() => {
-    setPreciseProgress({
-      rows: rows.length,
-      toReview: missing,
-      unanalysed,
-      busy,
-    });
-  }, [setPreciseProgress, rows.length, missing, unanalysed, busy]);
+    setPreciseProgress({ rows: rows.length, untranslated, untried, busy });
+  }, [setPreciseProgress, rows.length, untranslated, untried, busy]);
   return (
     <section className='w-lg space-y-3 rounded-lg border p-4 text-sm [&_button]:rounded [&_button]:border [&_button]:px-2 [&_button]:py-1 [&_button:disabled]:opacity-40 [&_input]:border-b'>
-      <h2 className='font-semibold'>
-        <span className='capitalize'>{language}</span> transcript ·{' '}
-        {rows.length} utterances · {missing} to review
-        {unanalysed > 0 && (
+      <h2 className='text-base font-semibold'>{summary}</h2>
+      {busy && (
+        <progress
+          aria-label='Lines translated'
+          className='w-full'
+          max={rows.length}
+          value={rows.length - untranslated}
+        />
+      )}
+      <div className='flex flex-wrap items-center gap-2'>
+        {busy ? (
+          <button onClick={() => job.current?.abort()}>Stop</button>
+        ) : ready ? (
+          <button
+            className='bg-black font-medium text-white'
+            disabled={loading || reframe.pending || formatSelectionRequired}
+            onClick={() => {
+              setLoading(true);
+              void uploadContentToDb(publish(rows));
+            }}
+          >
+            {loading ? 'Uploading…' : 'Upload video'}
+          </button>
+        ) : (
+          retryable && (
+            <button
+              className='bg-black font-medium text-white'
+              onClick={() => run()}
+            >
+              {untried === rows.length
+                ? 'Prepare transcript'
+                : untried
+                  ? 'Continue preparing'
+                  : 'Try all failed lines again'}
+            </button>
+          )
+        )}
+        {ready && (reframe.pending || formatSelectionRequired) && (
           <span className='text-amber-800'>
-            {' '}
-            · {unanalysed} not analysed (Process / resume retries them)
+            {reframe.pending
+              ? 'Waiting for the video to be reframed.'
+              : 'Choose a video format under the form first.'}
           </span>
         )}
-      </h2>
+      </div>
+      <p role='status'>{status}</p>
       <audio
         className='w-full'
         controls
@@ -246,48 +309,95 @@ export default function PreciseReview() {
           end.current = undefined;
         }}
       />
-      <div className='flex flex-wrap gap-2'>
-        {busy ? (
-          <button onClick={() => job.current?.abort()}>Stop</button>
-        ) : (
-          <button onClick={() => run()}>Process / resume</button>
-        )}
-        <button
-          onClick={() => {
-            if (
-              unanalysed > 0 &&
-              !confirm(
-                unanalysed +
-                  ' utterances have no translation or word breakdown. Export anyway?',
+      {!busy && attention.length > 0 && (
+        <section aria-label='Lines to check' className='space-y-2'>
+          <p className='text-gray-600'>
+            {untranslated - untried > 0 &&
+              'Lines without a translation must be fixed before uploading. '}
+            {optional > 0 &&
+              plural(optional, 'line is', 'lines are') +
+                ' worth a look, but you can upload without checking.'}
+          </p>
+          {attention.slice(0, maxAttention).map(({ i, row }) => {
+            const failed = isUntranslated(row);
+            return (
+              <article
+                key={row.id}
+                className={
+                  'space-y-2 rounded border p-3 ' +
+                  (failed ? 'border-red-300' : 'border-amber-300')
+                }
+              >
+                <p className={failed ? 'text-red-700' : 'text-amber-800'}>
+                  {failed
+                    ? 'Needs a translation'
+                    : isOverlong(row, batches[i], language)
+                      ? 'Several subtitles were joined into one long line.'
+                      : row.review}
+                </p>
+                <p className='text-lg'>{row.targetLang}</p>
+                <textarea
+                  aria-label='English translation'
+                  className='field-sizing-content w-full resize-none border-b'
+                  rows={1}
+                  placeholder='Type the English here'
+                  value={row.baseLang ?? ''}
+                  onChange={(e) =>
+                    change(i, row, [{ ...row, baseLang: e.target.value }])
+                  }
+                />
+                <div className='flex gap-2'>
+                  <button onClick={() => replay(row.time, row.endTime)}>
+                    ▶ Listen
+                  </button>
+                  <button
+                    title={`Redoes this line and the ${initialRows(batches[i]).length - 1} around it`}
+                    onClick={() => run(i)}
+                  >
+                    Try again
+                  </button>
+                  <button
+                    disabled={failed}
+                    onClick={() =>
+                      change(i, row, [{ ...row, review: undefined }])
+                    }
+                  >
+                    Looks fine
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+          {attention.length > maxAttention && (
+            <p>
+              {attention.length - maxAttention} more will show as you clear
+              these.
+            </p>
+          )}
+        </section>
+      )}
+      <details>
+        <summary className='cursor-pointer'>All lines and advanced tools</summary>
+        <div className='mt-2 flex flex-wrap gap-2'>
+          <button
+            onClick={() => {
+              if (
+                untranslated > 0 &&
+                !confirm(
+                  untranslated +
+                    ' lines have no translation. Export anyway?',
+                )
               )
-            )
-              return;
-            download(publish(rows), 'transcript');
-          }}
-        >
-          Export transcript
-        </button>
-        <button onClick={() => download(batches, 'alignment-draft')}>
-          Export draft
-        </button>
-        <button
-          disabled={
-            busy ||
-            loading ||
-            reframe.pending ||
-            formatSelectionRequired ||
-            !!missing ||
-            !!unanalysed
-          }
-          onClick={() => {
-            setLoading(true);
-            void uploadContentToDb(publish(rows));
-          }}
-        >
-          Save reviewed transcript
-        </button>
-      </div>
-      <p role='status'>{status}</p>
+                return;
+              download(publish(rows), 'transcript');
+            }}
+          >
+            Export transcript
+          </button>
+          <button onClick={() => download(batches, 'alignment-draft')}>
+            Export draft
+          </button>
+        </div>
       <select
         aria-label='Show utterances'
         value={filter}
@@ -514,6 +624,7 @@ export default function PreciseReview() {
             </div>
           ))}
       </div>
+      </details>
     </section>
   );
 }

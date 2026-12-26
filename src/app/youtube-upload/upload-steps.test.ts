@@ -27,7 +27,7 @@ test('before download, only the first step is current', () => {
 });
 
 test('precise flow walks process, review, then save', () => {
-  const progress = { rows: 40, toReview: 40, unanalysed: 40, busy: false };
+  const progress = { rows: 40, untranslated: 40, untried: 40, busy: false };
   expect(states({ precise: progress })).toEqual([
     ['download', 'done'],
     ['video', 'done'],
@@ -37,12 +37,12 @@ test('precise flow walks process, review, then save', () => {
   ]);
   const reviewing = uploadSteps({
     ...base,
-    precise: { ...progress, unanalysed: 0, toReview: 3 },
+    precise: { ...progress, untried: 0, untranslated: 3 },
   });
   expect(reviewing[3]).toMatchObject({ state: 'current' });
-  expect(reviewing[3].detail).toMatch(/^3 lines need review/);
+  expect(reviewing[3].detail).toMatch(/^3 lines need a translation/);
   expect(
-    states({ precise: { ...progress, unanalysed: 0, toReview: 0 } }).at(-1),
+    states({ precise: { ...progress, untried: 0, untranslated: 0 } }).at(-1),
   ).toEqual(['save', 'current']);
 });
 
@@ -74,11 +74,11 @@ test('reframing runs beside the review and only holds up saving', () => {
     pid: 1,
     updatedAt: 0,
   } as const;
-  const done = { rows: 40, toReview: 0, unanalysed: 0, busy: false };
+  const done = { rows: 40, untranslated: 0, untried: 0, busy: false };
   const running = { status, pending: true };
   expect(states({ reframe: null }).map(([id]) => id)).not.toContain('reframe');
   expect(
-    states({ precise: { ...done, toReview: 3 }, reframe: running }),
+    states({ precise: { ...done, untranslated: 3 }, reframe: running }),
   ).toEqual([
     ['download', 'done'],
     ['video', 'done'],

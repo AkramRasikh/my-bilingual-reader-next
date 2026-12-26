@@ -51,6 +51,8 @@ export type Batch = {
   rows?: DraftRow[];
 };
 const chars = Array.from;
+// Review note of rows made straight from the subtitles.
+const notAnalysed = 'Source cue';
 function milliseconds(stamp: string) {
   const [h, m, s, ms] = stamp.split(/[:,.]/).map(Number);
   return ((h * 60 + m) * 60 + s) * 1000 + ms;
@@ -159,7 +161,7 @@ export function requestFor(
 export function assemble(
   batch: Batch,
   analysis?: Analysis[],
-  reason = 'Source cue',
+  reason = notAnalysed,
   manual?: Analysis[],
 ): DraftRow[] {
   const { cues, tokens = [] } = batch;
@@ -313,12 +315,22 @@ export function publish(rows: DraftRow[]): ContentTranscriptTypes[] {
       : {}),
   }));
 }
-/**
- * A row with neither a translation nor a word breakdown: its analysis
- * failed or never ran. Clearing its review note does not change this.
- */
-export function isUnanalysed(row: Pick<DraftRow, 'baseLang' | 'vocab'>) {
-  return !row.baseLang?.trim() && !row.vocab?.length;
+/** Without English a line is no use yet, so these are what holds up an upload. */
+export const isUntranslated = (row: Pick<DraftRow, 'baseLang'>) =>
+  !row.baseLang?.trim();
+/** Untranslated because its analysis has not run, rather than failed. */
+export const isUntried = (row: Pick<DraftRow, 'baseLang' | 'review'>) =>
+  isUntranslated(row) && (!row.review || row.review === notAnalysed);
+/** Many subtitles joined into one line: translated, but hard to study from. */
+export function isOverlong(
+  row: Span,
+  { cues }: Pick<Batch, 'cues'>,
+  language: PreciseLanguage = chinese,
+) {
+  const touched = cues.filter(
+    (c) => c.start < row.end && c.start + chars(c.text).length > row.start,
+  ).length;
+  return touched > 4 && row.end - row.start > (spaced(language) ? 160 : 40);
 }
 export function active(rows: DraftRow[], time: number) {
   return rows.findLast((r) => r.time <= time && time < r.endTime);
