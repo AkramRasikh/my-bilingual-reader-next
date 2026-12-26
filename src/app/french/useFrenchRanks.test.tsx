@@ -4,6 +4,7 @@ import { FetchDataProvider, useFetchData } from '../Providers/FetchDataProvider'
 import type { ContentStateTypes } from '../reducers/content-reducer';
 import type { Snippet } from '../types/content-types';
 import { useFrenchRanks, withoutFrenchRanks } from './useFrenchRanks';
+import { readReaderCache, writeReaderCache } from '../Providers/reader-cache';
 
 jest.mock('@/lib/api-request-wrapper', () => ({ apiRequestWrapper: jest.fn() }));
 jest.mock('next/navigation', () => ({ useRouter: () => ({}) }));
@@ -68,9 +69,9 @@ it('removes ranks before saving', () => {
 it('never puts ranks in the browser cache or a save request', async () => {
   localStorage.clear();
   localStorage.setItem('selectedLanguage', 'french');
-  localStorage.setItem('french-contentState', JSON.stringify(content));
-  localStorage.setItem('french-wordsState', '[]');
-  localStorage.setItem('french-sentencesState', '[]');
+  await writeReaderCache('french-contentState', content);
+  await writeReaderCache('french-wordsState', []);
+  await writeReaderCache('french-sentencesState', []);
   jest.spyOn(console, 'log').mockImplementation(() => {});
   request.mockImplementation(async ({ url, body }) =>
     url === '/api/saveSnippet' ? body.snippetData : undefined,
@@ -100,6 +101,7 @@ it('never puts ranks in the browser cache or a save request', async () => {
   const save = request.mock.calls.find(([{ url }]) => url === '/api/saveSnippet');
   expect(save[0].body.snippetData.vocab).toHaveLength(2);
   expect(JSON.stringify(request.mock.calls)).not.toContain('commonRank');
-  expect(localStorage.getItem('french-contentState')).toContain('n1');
-  expect(JSON.stringify({ ...localStorage })).not.toContain('commonRank');
+  const copy = JSON.stringify(await readReaderCache('french-contentState'));
+  expect(copy).toContain('n1');
+  expect(copy).not.toContain('commonRank');
 });

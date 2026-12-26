@@ -5,7 +5,7 @@ import type {WordActions} from '../reducers/words-reducer';
 import type {WordTypes} from '../types/word-types';
 import type {Snippet,ContentTranscriptTypes} from '../types/content-types';
 import {isDueCheck} from '@/utils/is-due-check';
-import {writeReaderCacheOrThrow} from './reader-cache';
+import {readReaderCache,serial,writeReaderCache} from './reader-cache';
 
 type Card=Record<string,unknown> & {id:string};
 type Entry={breakdown?:boolean;kind:'review';key:string;origin:string;language:string;contentId:string;cardKind:'snippet'|'word'|'sentence';id:string;before:Card|null;after:Card|null};
@@ -36,27 +36,30 @@ export function useReaderReviewSync({language,ready,words,content,dispatchWords,
  language:string;ready:boolean;words:WordTypes[];content:ContentStateTypes[];dispatchWords:Dispatch<WordActions>;dispatchContent:Dispatch<ContentAction>;
 }){
  const latest=useRef({language,ready,words,content});latest.current={language,ready,words,content};
- const pending=useRef(new Map<string,Entry>()),drain=useRef(()=>{});
- drain.current=()=>{
+ const pending=useRef(new Map<string,Entry>());
+ const work=useRef(async()=>{}),drain=useRef(serial(()=>work.current()));
+ work.current=async()=>{
   for(const [key,entry] of pending.current){
    const active=entry.language===latest.current.language;if(active && !latest.current.ready)continue;
    try{
-    const cacheKey=`${entry.language}-${entry.cardKind==='word'?'wordsState':'contentState'}`;
-    const raw=localStorage.getItem(cacheKey),cached=raw?JSON.parse(raw):null;
-    if(!active && !Array.isArray(cached))continue;
+    const cacheKey=`${entry.language}-${entry.cardKind==='word'?'wordsState':'contentState'}` as const;
+    const cached=active?null:await readReaderCache<unknown>(cacheKey);
+    if(!active && !cached)continue;
     if(entry.cardKind==='word'){
-     const base:WordTypes[]=active?latest.current.words:cached;
+     const base:WordTypes[]=active?latest.current.words:cached as WordTypes[];
      const current=base.find(row=>row.id===entry.id);
      if(current){
       const next=patchReviewCard(current as unknown as Card,entry);
       if(next!==undefined){
        const merged=base.flatMap(row=>row.id===entry.id?(next?[next as unknown as WordTypes]:[]):[row]);
-       writeReaderCacheOrThrow(cacheKey,merged);
+       await writeReaderCache(cacheKey,merged);
+       // The reader changed while this was being stored: start from that.
+       if(active && latest.current.words!==base){void drain.current();continue;}
        if(active){latest.current.words=merged;if(next)dispatchWords({type:'updateWordData',wordId:entry.id,fields:next as unknown as Partial<WordTypes>});else dispatchWords({type:'removeWord',wordId:entry.id});}
       }
      }
     }else{
-     const base:ContentStateTypes[]=active?latest.current.content:cached;
+     const base:ContentStateTypes[]=active?latest.current.content:cached as ContentStateTypes[];
      const contentIndex=base.findIndex(row=>row.id===entry.contentId);
      // Wait for the initial content import/cache, rather than creating a partial record.
      if(contentIndex<0)continue;
@@ -70,7 +73,9 @@ export function useReaderReviewSync({language,ready,words,content,dispatchWords,
         ? [...rows as unknown as Card[],next]
         : rows.flatMap<Card>(row=>row.id===entry.id?(next?[next]:[]):[row as unknown as Card]);
        const merged=base.map((row,index)=>index===contentIndex?{...row,[entry.cardKind==='snippet'?'snippets':'content']:updatedRows}:row) as ContentStateTypes[];
-       writeReaderCacheOrThrow(cacheKey,merged);
+       await writeReaderCache(cacheKey,merged);
+       // The reader changed while this was being stored: start from that.
+       if(active && latest.current.content!==base){void drain.current();continue;}
        if(active){latest.current.content=merged;
         if(entry.cardKind==='snippet'){
          if(next)dispatchContent({type:'saveSnippet',contentIndex,snippetData:next as unknown as Snippet,isUpdate:!isNewSnippet});else dispatchContent({type:'deleteSnippet',contentIndex,snippetId:entry.id});
@@ -82,7 +87,7 @@ export function useReaderReviewSync({language,ready,words,content,dispatchWords,
      }
     }
     // Replays and conflicts with newer local progress are acknowledged without resetting it.
-    pending.current.delete(key);window.postMessage({type:'ll-reader-import-applied',key},location.origin);
+    if(pending.current.get(key)===entry)pending.current.delete(key);window.postMessage({type:'ll-reader-import-applied',key},location.origin);
    }catch{ /* Leave delivery queued when browser persistence is unavailable. */ }
   }
  };
@@ -92,11 +97,11 @@ export function useReaderReviewSync({language,ready,words,content,dispatchWords,
    if(event.source!==window || event.origin!==location.origin || event.data?.type!=='ll-reader-import')return;
    const entry=event.data.entry;
    if(entry?.kind!=='review' || entry.origin!==location.origin || typeof entry.key!=='string' || !['japanese','chinese','arabic','french'].includes(entry.language) || !['snippet','word','sentence'].includes(entry.cardKind) || !/^netflix:\d{1,20}$/.test(entry.contentId) || (entry.before===null ? entry.cardKind!=='snippet' || !entry.after : entry.before?.id!==entry.id) || (entry.after!==null && entry.after?.id!==entry.id))return;
-   pending.current.set(entry.key,entry);drain.current();
+   pending.current.set(entry.key,entry);void drain.current();
   };
-  const retry=()=>drain.current();window.addEventListener('message',receive);window.addEventListener('focus',retry);
+  const retry=()=>void drain.current();window.addEventListener('message',receive);window.addEventListener('focus',retry);
   window.postMessage({type:'ll-reader-ready'},location.origin);
   return ()=>{window.removeEventListener('message',receive);window.removeEventListener('focus',retry);};
  },[dispatchWords,dispatchContent]);
- useEffect(()=>{drain.current();},[language,ready,words,content]);
+ useEffect(()=>{void drain.current();},[language,ready,words,content]);
 }

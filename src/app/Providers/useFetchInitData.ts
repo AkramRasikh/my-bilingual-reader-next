@@ -2,6 +2,7 @@ import { Dispatch, SetStateAction, useEffect } from 'react';
 import { FetchDataContextTypes } from './FetchDataProvider';
 import { isE2EMode } from '@/utils/is-e2e-mode';
 import { apiRequestWrapper } from '@/lib/api-request-wrapper';
+import { readReaderCache } from './reader-cache';
 
 export const content = 'content';
 export const words = 'words';
@@ -13,22 +14,25 @@ interface OnLoadDataResponse {
   sentencesData: FetchDataContextTypes['sentencesState'];
 }
 
-const getLocalStorageData = (language: string) => {
-  if (isE2EMode()) {
-    return { wordsState: null, sentencesState: null, contentState: null };
-  }
-
-  return {
-    wordsState: JSON.parse(
-      localStorage.getItem(`${language}-wordsState`) as string,
+// All three or nothing: a partial copy would show a language without its words.
+const readCopies = async (
+  language: string,
+): Promise<OnLoadDataResponse | null> => {
+  if (isE2EMode()) return null;
+  const [wordsData, sentencesData, contentData] = await Promise.all([
+    readReaderCache<OnLoadDataResponse['wordsData'][number]>(
+      `${language}-wordsState`,
     ),
-    sentencesState: JSON.parse(
-      localStorage.getItem(`${language}-sentencesState`) as string,
+    readReaderCache<OnLoadDataResponse['sentencesData'][number]>(
+      `${language}-sentencesState`,
     ),
-    contentState: JSON.parse(
-      localStorage.getItem(`${language}-contentState`) as string,
+    readReaderCache<OnLoadDataResponse['contentData'][number]>(
+      `${language}-contentState`,
     ),
-  };
+  ]);
+  return wordsData && sentencesData && contentData
+    ? { wordsData, sentencesData, contentData }
+    : null;
 };
 
 interface UseFetchInitDataTypes {
@@ -53,63 +57,47 @@ const useFetchInitData = ({
   setToastMessageState,
 }: UseFetchInitDataTypes) => {
   useEffect(() => {
-    if (!hasFetchedDataState && languageSelectedState) {
-      setHasFetchInitErrorState(false);
-      const { wordsState, sentencesState, contentState } = getLocalStorageData(
-        languageSelectedState,
-      );
-      const contentStateExist = contentState?.length >= 0;
+    if (hasFetchedDataState || !languageSelectedState) return;
+    // Set when the language changes or the page closes before loading ends.
+    let cancelled = false;
+    setHasFetchInitErrorState(false);
 
-      if (contentStateExist) {
-        setHasFetchedDataState(true);
-        dispatchWords({
-          type: 'initWords',
-          words: wordsState,
-          content: contentState,
-          // sentences: sentencesState,
-        });
-        dispatchContent({
-          type: 'initContent',
-          content: contentState,
-        });
-        dispatchSentences({
-          type: 'initSentences',
-          sentences: sentencesState,
-        });
-        setToastMessageState('Loaded data from LocalStorage ✅💰');
-      } else {
-        apiRequestWrapper({
+    const load = async () => {
+      const copies = await readCopies(languageSelectedState);
+      if (cancelled) return;
+      const data =
+        copies ??
+        ((await apiRequestWrapper({
           url: '/api/getOnLoadData',
           body: {
             refs: [content, words, sentences],
             language: languageSelectedState,
           },
-        })
-          .then((data) => {
-            const typedData = data as OnLoadDataResponse;
-            dispatchWords({
-              type: 'initWords',
-              words: typedData.wordsData,
-              content: typedData.contentData,
-            });
-            dispatchContent({
-              type: 'initContent',
-              content: typedData.contentData,
-            });
-            dispatchSentences({
-              type: 'initSentences',
-              sentences: typedData.sentencesData,
-            });
-            setHasFetchedDataState(true);
-            setHasFetchInitErrorState(false);
-            setToastMessageState('Loaded data from DB ✅');
-          })
-          .catch((error) => {
-            console.error(error);
-            setHasFetchInitErrorState(true);
-          });
-      }
-    }
+        })) as OnLoadDataResponse);
+      if (cancelled) return;
+      dispatchWords({
+        type: 'initWords',
+        words: data.wordsData,
+        content: data.contentData,
+      });
+      dispatchContent({ type: 'initContent', content: data.contentData });
+      dispatchSentences({
+        type: 'initSentences',
+        sentences: data.sentencesData,
+      });
+      setHasFetchedDataState(true);
+      setHasFetchInitErrorState(false);
+      setToastMessageState(
+        copies ? 'Loaded data from this browser ✅💰' : 'Loaded data from DB ✅',
+      );
+    };
+    load().catch((error) => {
+      console.error(error);
+      if (!cancelled) setHasFetchInitErrorState(true);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [
     dispatchContent,
     dispatchSentences,

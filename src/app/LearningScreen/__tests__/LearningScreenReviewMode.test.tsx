@@ -16,7 +16,7 @@ import {
   REVIEW_DATA_2_DAYS_AWAY,
 } from './test-helpers/api-mocks';
 
-jest.mock('../../Providers/useDataSaveToLocalStorage', () => () => {});
+jest.mock('../../Providers/useSaveReaderCache', () => () => {});
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({

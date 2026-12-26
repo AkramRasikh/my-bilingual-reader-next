@@ -9,6 +9,7 @@ import { useFetchData } from '@/app/Providers/FetchDataProvider';
 import LanguageSelector from '@/components/custom/LanguageSelector';
 import BreadCrumbHeaderBase from '@/components/BreadCrumbHeaderBase';
 import { RefreshCwIcon } from 'lucide-react';
+import { clearReaderCache } from '@/app/Providers/reader-cache';
 
 interface NavgationButtonsType {
   href: string;
@@ -33,14 +34,17 @@ const LandingUIBreadCrumb = () => {
     setIsLocalStorageClearedState(false);
   }, [languageSelectedState]);
 
-  const handleClearLocalStorage = () => {
+  const handleClearLocalStorage = async () => {
     if (!languageSelectedState) {
       return;
     }
-    localStorage.removeItem(`${languageSelectedState}-wordsState`);
-    localStorage.removeItem(`${languageSelectedState}-sentencesState`);
-    localStorage.removeItem(`${languageSelectedState}-contentState`);
-    setToastMessageState('LocalStorage cleared ✅');
+    try {
+      await clearReaderCache(languageSelectedState);
+    } catch {
+      setToastMessageState('Could not clear the browser copy ❌');
+      return;
+    }
+    setToastMessageState('Browser copy cleared ✅');
     setIsLocalStorageClearedState(true);
   };
 

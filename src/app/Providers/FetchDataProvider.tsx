@@ -23,7 +23,7 @@ import {
 } from '../reducers/content-reducer';
 import { WordActions, wordsReducer } from '../reducers/words-reducer';
 import {useReaderImportSync} from './useReaderImportSync';
-import useDataSaveToLocalStorage from './useDataSaveToLocalStorage';
+import useSaveReaderCache from './useSaveReaderCache';
 import { makeWordArrayUnique } from '@/utils/make-word-array-unique';
 import { isDueCheck } from '@/utils/is-due-check';
 import { underlineWordsInSentenceLegacy } from '@/utils/sentence-formatting/underline-words-in-sentences';
@@ -285,7 +285,7 @@ export function FetchDataProvider({ children }: FetchDataProviderProps) {
     setToastMessageState,
   });
 
-  useDataSaveToLocalStorage({
+  useSaveReaderCache({
     languageSelectedState,
     wordsState,
     sentencesState,

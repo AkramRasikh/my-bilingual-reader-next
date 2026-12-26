@@ -10,6 +10,7 @@ import { useFetchData } from '@/app/Providers/FetchDataProvider';
 import { RefreshCwIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
+import { clearReaderCache } from '@/app/Providers/reader-cache';
 
 const LearningScreenBreadCrumbHeader = () => {
   const { selectedContentState } = useLearningScreen();
@@ -35,14 +36,17 @@ const LearningScreenBreadCrumbHeader = () => {
   }, [languageSelectedState]);
 
   const handleOnHome = () => router.push('/');
-  const handleClearLocalStorage = () => {
+  const handleClearLocalStorage = async () => {
     if (!languageSelectedState) {
       return;
     }
-    localStorage.removeItem(`${languageSelectedState}-wordsState`);
-    localStorage.removeItem(`${languageSelectedState}-sentencesState`);
-    localStorage.removeItem(`${languageSelectedState}-contentState`);
-    setToastMessageState('LocalStorage cleared ✅');
+    try {
+      await clearReaderCache(languageSelectedState);
+    } catch {
+      setToastMessageState('Could not clear the browser copy ❌');
+      return;
+    }
+    setToastMessageState('Browser copy cleared ✅');
     setIsLocalStorageClearedState(true);
   };
 
