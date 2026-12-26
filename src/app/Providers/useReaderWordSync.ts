@@ -4,6 +4,7 @@ import type {WordActions} from '../reducers/words-reducer';
 import type {WordTypes} from '../types/word-types';
 import type {ContentStateTypes} from '../reducers/content-reducer';
 import {isDueCheck} from '@/utils/is-due-check';
+import {writeReaderCacheOrThrow} from './reader-cache';
 
 type SourceHint={sentenceId:string;title:string;time:number};
 type Entry={kind:'word';key:string;origin:string;language:string;word:unknown;source?:SourceHint};
@@ -44,7 +45,7 @@ export function useReaderWordSync({language,ready,words,content,dispatch}:{
         const base=active ? latest.current.words : cached;
         const merged=append(base,[incoming]);
         // Persist before dispatch/ack. A storage failure leaves delivery queued.
-        localStorage.setItem(cacheKey,JSON.stringify(merged));
+        writeReaderCacheOrThrow(cacheKey,merged);
         if(active){
           const currentIds=new Set(latest.current.words.map(word=>word.id));
           latest.current.words=merged;

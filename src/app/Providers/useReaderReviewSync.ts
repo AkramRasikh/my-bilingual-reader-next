@@ -5,6 +5,7 @@ import type {WordActions} from '../reducers/words-reducer';
 import type {WordTypes} from '../types/word-types';
 import type {Snippet,ContentTranscriptTypes} from '../types/content-types';
 import {isDueCheck} from '@/utils/is-due-check';
+import {writeReaderCacheOrThrow} from './reader-cache';
 
 type Card=Record<string,unknown> & {id:string};
 type Entry={breakdown?:boolean;kind:'review';key:string;origin:string;language:string;contentId:string;cardKind:'snippet'|'word'|'sentence';id:string;before:Card|null;after:Card|null};
@@ -50,7 +51,7 @@ export function useReaderReviewSync({language,ready,words,content,dispatchWords,
       const next=patchReviewCard(current as unknown as Card,entry);
       if(next!==undefined){
        const merged=base.flatMap(row=>row.id===entry.id?(next?[next as unknown as WordTypes]:[]):[row]);
-       localStorage.setItem(cacheKey,JSON.stringify(merged));
+       writeReaderCacheOrThrow(cacheKey,merged);
        if(active){latest.current.words=merged;if(next)dispatchWords({type:'updateWordData',wordId:entry.id,fields:next as unknown as Partial<WordTypes>});else dispatchWords({type:'removeWord',wordId:entry.id});}
       }
      }
@@ -69,7 +70,7 @@ export function useReaderReviewSync({language,ready,words,content,dispatchWords,
         ? [...rows as unknown as Card[],next]
         : rows.flatMap<Card>(row=>row.id===entry.id?(next?[next]:[]):[row as unknown as Card]);
        const merged=base.map((row,index)=>index===contentIndex?{...row,[entry.cardKind==='snippet'?'snippets':'content']:updatedRows}:row) as ContentStateTypes[];
-       localStorage.setItem(cacheKey,JSON.stringify(merged));
+       writeReaderCacheOrThrow(cacheKey,merged);
        if(active){latest.current.content=merged;
         if(entry.cardKind==='snippet'){
          if(next)dispatchContent({type:'saveSnippet',contentIndex,snippetData:next as unknown as Snippet,isUpdate:!isNewSnippet});else dispatchContent({type:'deleteSnippet',contentIndex,snippetId:entry.id});

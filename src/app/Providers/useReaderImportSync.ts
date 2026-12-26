@@ -2,6 +2,7 @@ import {useEffect, useRef} from 'react';
 import type {Dispatch} from 'react';
 import type {ContentAction, ContentStateTypes} from '../reducers/content-reducer';
 import {mergeReaderImport, normalizeReaderImport} from './reader-import-cache';
+import {writeReaderCacheOrThrow} from './reader-cache';
 
 type Pending = {key: string; origin: string; language: string; content: unknown};
 export function useReaderImportSync({language, ready, content, dispatch}: {
@@ -39,7 +40,7 @@ export function useReaderImportSync({language, ready, content, dispatch}: {
           let base: ContentStateTypes[] = active ? latest.current.content : cached;
           if (active) for (const item of cached) base = mergeReaderImport(base, item);
           const merged = mergeReaderImport(base, incoming);
-          localStorage.setItem(cacheKey, JSON.stringify(merged));
+          writeReaderCacheOrThrow(cacheKey,merged);
           if (active) {
             // Keep the ref current between multiple events in one React render.
             latest.current.content = merged;
