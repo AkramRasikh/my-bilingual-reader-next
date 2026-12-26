@@ -42,6 +42,12 @@ test('same-second boundaries, conversion, whitespace, silence and legacy-safe ex
   expect(publish(rows)[0]).not.toHaveProperty('start');
   expect(assemble({ cues, rows })[0].id).toBe(rows[0].id);
 });
+test('skips a cue with no text, which leaves extra blank lines', () => {
+  const parsed = parseCues(
+    '1\n00:00:07,900 --> 00:00:08,900\n\n\n2\n00:00:10,560 --> 00:00:12,080\n嗯',
+  );
+  expect(parsed.map(({ id, text }) => [id, text])).toEqual([['2', '嗯']]);
+});
 test('merged spans, mixed provenance, silence, missing tokens and roundtrip', () => {
   const tokens = [
     { start: 0, end: 2, a: 13220, b: 13800, uncertain: false },

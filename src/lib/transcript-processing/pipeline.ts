@@ -73,7 +73,7 @@ export function parseCues(
   for (const block of raw
     .replace(/\r/g, '')
     .trim()
-    .split(/\n[ \t]*\n/)) {
+    .split(/\n(?:[ \t]*\n)+/)) {
     const [id, line, ...lines] = block.split('\n');
     const stamps = line?.match(/\d+:\d\d:\d\d[,.]\d{3}/g);
     if (!stamps || stamps.length !== 2) throw Error('Malformed SRT cue ' + id);
