@@ -215,3 +215,27 @@ test('other uploads never touch reframing', async () => {
   expect(screen.queryByLabelText('Reframing')).toBeNull();
   expect(reframes).toEqual([]);
 });
+test('slugifies an edited title on blur or Enter', () => {
+  open();
+  const title = screen.getByLabelText('Title');
+  fireEvent.focus(title);
+  fireEvent.change(title, { target: { value: 'My First Video!' } });
+  fireEvent.blur(title);
+  expect(title).toHaveValue('my-first-video');
+  fireEvent.focus(title);
+  fireEvent.change(title, { target: { value: 'Second One' } });
+  fireEvent.keyDown(title, { key: 'Enter' });
+  expect(title).toHaveValue('second-one');
+  fireEvent.change(title, { target: { value: '日本語' } });
+  fireEvent.blur(title);
+  expect(title).toHaveValue('日本語');
+  expect(screen.getByText('Use English letters or numbers.')).toBeInTheDocument();
+});
+test('leaves an untouched resumed title alone', async () => {
+  open();
+  await resume();
+  const title = screen.getByLabelText('Title');
+  fireEvent.focus(title);
+  fireEvent.blur(title);
+  expect(title).toHaveValue('Demo');
+});

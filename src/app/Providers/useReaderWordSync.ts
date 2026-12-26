@@ -4,6 +4,7 @@ import type {WordActions} from '../reducers/words-reducer';
 import type {WordTypes} from '../types/word-types';
 import type {ContentStateTypes} from '../reducers/content-reducer';
 import {isDueCheck} from '@/utils/is-due-check';
+import {onReaderCacheChange,readReaderCache,serial,writeReaderCache} from './reader-cache';
 
 type SourceHint={sentenceId:string;title:string;time:number};
 type Entry={kind:'word';key:string;origin:string;language:string;word:unknown;source?:SourceHint};
@@ -28,29 +29,30 @@ export function useReaderWordSync({language,ready,words,content,dispatch}:{
 }) {
   const latest=useRef({language,ready,words,content});latest.current={language,ready,words,content};
   const pending=useRef(new Map<string,Entry>());
-  const drain=useRef(()=>{});
-  drain.current=()=>{
+  const work=useRef(async()=>{}),drain=useRef(serial(()=>work.current()));
+  work.current=async()=>{
     for(const [key,entry] of pending.current){
       const active=entry.language===latest.current.language;
       if(active && !latest.current.ready)continue;
       try{
-        const cacheKey=`${entry.language}-wordsState`,raw=localStorage.getItem(cacheKey);
-        const cached=raw ? JSON.parse(raw) : null;
+        const cacheKey=`${entry.language}-wordsState` as const;
+        const cached=active ? null : await readReaderCache<WordTypes>(cacheKey);
         // Never create a partial inactive-language cache with just this word.
-        if(!active && !Array.isArray(cached))continue;
-        const contentRaw=active ? null : localStorage.getItem(`${entry.language}-contentState`);
-        const context=active ? latest.current.content : contentRaw ? JSON.parse(contentRaw) : [];
-        const incoming=savedWord(entry.word,Array.isArray(context)?context:[],entry.source);
-        const base=active ? latest.current.words : cached;
+        if(!active && !cached)continue;
+        const context=active ? latest.current.content : await readReaderCache<ContentStateTypes>(`${entry.language}-contentState`);
+        const incoming=savedWord(entry.word,context ?? [],entry.source);
+        const base=active ? latest.current.words : cached!;
         const merged=append(base,[incoming]);
         // Persist before dispatch/ack. A storage failure leaves delivery queued.
-        localStorage.setItem(cacheKey,JSON.stringify(merged));
+        await writeReaderCache(cacheKey,merged);
         if(active){
+          // The reader changed while this was being stored: start from that.
+          if(latest.current.words!==base){void drain.current();continue;}
           const currentIds=new Set(latest.current.words.map(word=>word.id));
           latest.current.words=merged;
           for(const word of merged)if(!currentIds.has(word.id))dispatch({type:'addWord',word});
         }
-        pending.current.delete(key);
+        if(pending.current.get(key)===entry)pending.current.delete(key);
         window.postMessage({type:'ll-reader-import-applied',key},location.origin);
       }catch{ /* Keep the confirmed word queued until browser storage is writable. */ }
     }
@@ -61,12 +63,14 @@ export function useReaderWordSync({language,ready,words,content,dispatch}:{
       if(event.source!==window || event.origin!==location.origin)return;
       const entry=event.data?.entry;
       if(event.data?.type!=='ll-reader-import' || entry?.kind!=='word' || entry.origin!==location.origin || typeof entry.key!=='string' || !['japanese','chinese','arabic','french'].includes(entry.language))return;
-      pending.current.set(entry.key,entry);drain.current();
+      pending.current.set(entry.key,entry);void drain.current();
     };
-    const storage=(event:StorageEvent)=>{
-      if(!latest.current.ready || event.key!==`${latest.current.language}-wordsState` || !event.newValue)return;
+    const otherTabWrote=async(key:string)=>{
+      const {language}=latest.current;
+      if(!latest.current.ready || key!==`${language}-wordsState`)return;
       try{
-        const incoming=JSON.parse(event.newValue);if(!Array.isArray(incoming))return;
+        const incoming=await readReaderCache<WordTypes>(`${language}-wordsState`);
+        if(!incoming || latest.current.language!==language)return;
         const ids=new Set(latest.current.words.map(word=>word.id));
         const newWords:WordTypes[]=[];
         for(const word of incoming)if(word?.id && !ids.has(word.id)){newWords.push(word);ids.add(word.id);}
@@ -74,10 +78,11 @@ export function useReaderWordSync({language,ready,words,content,dispatch}:{
         for(const word of newWords)dispatch({type:'addWord',word});
       }catch{ /* Ignore malformed writes from another tab. */ }
     };
-    const retry=()=>drain.current();
-    window.addEventListener('message',receive);window.addEventListener('storage',storage);window.addEventListener('focus',retry);
+    const retry=()=>void drain.current();
+    const stopListening=onReaderCacheChange(key=>void otherTabWrote(key));
+    window.addEventListener('message',receive);window.addEventListener('focus',retry);
     window.postMessage({type:'ll-reader-ready'},location.origin);
-    return ()=>{window.removeEventListener('message',receive);window.removeEventListener('storage',storage);window.removeEventListener('focus',retry);};
+    return ()=>{window.removeEventListener('message',receive);stopListening();window.removeEventListener('focus',retry);};
   },[dispatch]);
-  useEffect(()=>{drain.current();},[language,ready,words,content]);
+  useEffect(()=>{void drain.current();},[language,ready,words,content]);
 }

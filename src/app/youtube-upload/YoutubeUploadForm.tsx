@@ -16,6 +16,8 @@ import {
   useYoutubeUpload,
 } from './YoutubeUploadProvider';
 import clsx from 'clsx';
+import { useRef } from 'react';
+import { slugify } from './slugify';
 import { isPreciseLanguage } from '@/lib/transcript-processing/pipeline';
 
 const YouTubeUploadForm = () => {
@@ -50,6 +52,15 @@ const YouTubeUploadForm = () => {
     setForm((prev) => ({ ...prev, [field]: value }));
   };
 
+  // A resumed title must keep matching its download, so only edits are slugified.
+  const titleOnFocus = useRef('');
+  const slugifyTitle = () => {
+    const slug = slugify(form.title);
+    if (slug && form.title !== titleOnFocus.current)
+      handleChange('title', slug);
+  };
+  const titleInvalid = !!form.title.trim() && !slugify(form.title);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     // Enter in a field submits too: never replace saved work without asking.
@@ -77,7 +88,12 @@ const YouTubeUploadForm = () => {
   // A running batch or reframe would still be writing to what is replaced.
   const processing = !!preciseProgress?.busy || reframe.pending;
   const disableSubmit =
-    loading || processing || !form.url || !form.title || !form.language;
+    loading ||
+    processing ||
+    !form.url ||
+    !form.title.trim() ||
+    titleInvalid ||
+    !form.language;
   const disableUploadToDb =
     loading ||
     reframe.pending ||
@@ -139,9 +155,30 @@ const YouTubeUploadForm = () => {
             type='text'
             value={form.title}
             onChange={(e) => handleChange('title', e.target.value)}
+            onFocus={() => {
+              titleOnFocus.current = form.title;
+            }}
+            onBlur={slugifyTitle}
+            onKeyDown={(e) => {
+              // Enter submits without a blur.
+              if (e.key === 'Enter') slugifyTitle();
+            }}
             placeholder='Enter a title for the audio file'
+            aria-invalid={titleInvalid}
+            aria-describedby='title-hint'
             required
           />
+          <p
+            id='title-hint'
+            className={clsx(
+              'mt-1 text-xs',
+              titleInvalid ? 'text-red-700' : 'text-gray-500',
+            )}
+          >
+            {titleInvalid
+              ? 'Use English letters or numbers.'
+              : 'Type a slug or plain English. It becomes a slug when you leave the field.'}
+          </p>
         </div>
 
         {isPreciseLanguage(form.language) && (

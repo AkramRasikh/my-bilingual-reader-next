@@ -3,8 +3,10 @@ import type { ReframeStatus } from '../types/reframe-types';
 /** Progress the precise review panel reports to the step guide. */
 export type PreciseProgress = {
   rows: number;
-  toReview: number;
-  unanalysed: number;
+  /** Lines without English, which hold up the upload. */
+  untranslated: number;
+  /** The part of those whose analysis has not run yet. */
+  untried: number;
   busy: boolean;
 };
 
@@ -93,24 +95,24 @@ export function uploadSteps(s: Input): UploadStep[] {
   }
   if (s.preciseFlow) {
     const rows = p?.rows ?? 0;
-    const unanalysed = p?.unanalysed ?? rows;
+    const untranslated = p?.untranslated ?? rows;
     drafts.push(
       {
         id: 'process',
-        title: 'Align and analyse',
-        done: !!p && rows > 0 && unanalysed === 0 && !p.busy,
+        title: 'Prepare transcript',
+        done: !!p && rows > 0 && p.untried === 0 && !p.busy,
         hint: p?.busy
-          ? `Working: ${rows - unanalysed} of ${rows} lines analysed. Keep this tab open.`
-          : unanalysed < rows
-            ? `${unanalysed} of ${rows} lines not analysed. Click Process / resume to retry them.`
-            : 'Click Process / resume at the top of the review panel. It aligns the audio, then translates and breaks down each batch.',
-        doneDetail: rows + ' lines analysed',
+          ? `Working: ${rows - untranslated} of ${rows} lines translated. Keep this tab open.`
+          : untranslated < rows
+            ? `${untranslated} of ${rows} lines are not translated yet. Click Continue preparing.`
+            : 'Click Prepare transcript. It matches the words to the audio, translates every line and breaks it down.',
+        doneDetail: rows + ' lines',
       },
       {
         id: 'review',
-        title: 'Review',
-        done: !!p && p.toReview === 0,
-        hint: `${p?.toReview ?? 0} lines need review. Set the filter to Needs review, check each line, then open Edit and regroup and click Mark reviewed.`,
+        title: 'Check problem lines',
+        done: !!p && p.untranslated === 0,
+        hint: `${p?.untranslated === 1 ? '1 line needs' : `${p?.untranslated ?? 0} lines need`} a translation. Try again, or type the English yourself.`,
       },
     );
   } else {
@@ -124,14 +126,14 @@ export function uploadSteps(s: Input): UploadStep[] {
   }
   drafts.push({
     id: 'save',
-    title: 'Save to database',
+    title: 'Upload',
     done: s.uploaded,
     hint: s.loading
       ? 'Saving…'
       : reframing
         ? 'Wait until the video has been reframed.'
         : s.preciseFlow
-          ? 'Click Save reviewed transcript at the top of the review panel.'
+          ? 'Click Upload video at the top of the transcript.'
           : 'Click Upload to DB under the form.',
     doneDetail: 'Saved',
   });

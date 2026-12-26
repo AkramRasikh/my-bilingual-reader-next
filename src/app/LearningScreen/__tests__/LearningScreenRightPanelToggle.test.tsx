@@ -6,7 +6,7 @@ import {
 } from './test-helpers/test-utils';
 import { mockGetOnLoadData } from './test-helpers/api-mocks';
 
-jest.mock('../../Providers/useDataSaveToLocalStorage', () => () => {});
+jest.mock('../../Providers/useSaveReaderCache', () => () => {});
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({

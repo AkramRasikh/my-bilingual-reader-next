@@ -30,7 +30,7 @@ export default function YoutubeUploadSteps() {
     reframe,
     reframeWanted,
   } = useYoutubeUpload();
-  const [open, setOpen] = useState(true);
+  const [toggled, setToggled] = useState<boolean | null>(null);
   const downloaded = transcriptState.length > 0;
   const preciseFlow =
     sourceCues.length > 0 ||
@@ -49,6 +49,8 @@ export default function YoutubeUploadSteps() {
   });
   const error =
     message && /^(Error|Restore)/.test(message) ? message : undefined;
+  // The transcript panel says what to do next itself, and needs the space.
+  const open = toggled ?? (!sourceCues.length || !!error);
   const current = steps.findIndex((s) => s.state === 'current');
 
   return (
@@ -60,7 +62,7 @@ export default function YoutubeUploadSteps() {
         type='button'
         className='flex w-full items-center justify-between font-semibold'
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        onClick={() => setToggled(!open)}
       >
         <span>
           {current === -1

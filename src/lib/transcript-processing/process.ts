@@ -1,6 +1,6 @@
 import {
   assemble,
-  isUnanalysed,
+  isUntranslated,
   requestFor,
   type Batch,
   type Analysis,
@@ -32,6 +32,14 @@ async function post(route: string, body: unknown, signal: AbortSignal) {
   return response;
 }
 
+// Each analysis only reads its neighbours' subtitles, never their results, so
+// running several at once gives the same answers sooner.
+const parallelAnalyses = 8;
+
+/**
+ * Align batches with the audio and analyse them. One batch at a time is
+ * aligned, and each is analysed as soon as its own alignment is known.
+ */
 export async function processBatches(
   initial: Batch[],
   audio: string,
@@ -41,8 +49,9 @@ export async function processBatches(
   language: PreciseLanguage = 'chinese',
 ) {
   const batches = initial.slice();
+  const inScope = (index: number) => only === undefined || index === only;
   const pending = batches.flatMap(({ cues, tokens }, index) =>
-    tokens || (only !== undefined && index !== only)
+    tokens || !inScope(index)
       ? []
       : [
           {
@@ -53,15 +62,49 @@ export async function processBatches(
           },
         ],
   );
-  if (pending.length) {
-    report(batches.slice(), 'Aligning ' + pending.length + ' audio windows…');
-    let done = 0;
+  const queue = batches.flatMap((b, i) =>
+    only !== undefined
+      ? i === only
+        ? [i]
+        : []
+      : b.rows &&
+          (!b.rows.some(isUntranslated) || b.rows.some((r) => r.manual))
+        ? []
+        : [i],
+  );
+  // Stops both stages together when the user stops or the service is down.
+  const stop = new AbortController();
+  const stopAll = () => stop.abort();
+  if (signal.aborted) return;
+  signal.addEventListener('abort', stopAll);
+
+  const total = { align: pending.length, analyse: queue.length };
+  const done = { align: 0, analyse: 0 };
+  const update = () => {
+    const parts = [];
+    if (done.align < total.align)
+      parts.push('Matching audio: ' + done.align + ' of ' + total.align);
+    if (total.analyse)
+      parts.push('Translating: ' + done.analyse + ' of ' + total.analyse);
+    report(batches.slice(), parts.join(' · ') || 'Finished');
+  };
+
+  const release = new Map<number, () => void>();
+  const aligned = new Map(
+    pending.map(({ index }) => [
+      index,
+      new Promise<void>((resolve) => release.set(index, resolve)),
+    ]),
+  );
+
+  async function align() {
+    if (!pending.length) return;
     let failure = 'Alignment unavailable. Check Python, stable-ts and FFmpeg.';
     try {
       const response = await post(
         'alignTranscript',
         { language, audio, windows: pending },
-        signal,
+        stop.signal,
       );
       const reader = response
         .body!.pipeThrough(new TextDecoderStream())
@@ -78,77 +121,86 @@ export async function processBatches(
           if (tokens && b.rows?.every((r) => !r.review && !r.manual))
             b.rows = assemble(b, b.rows);
           batches[index] = b;
-          report(batches.slice(), 'Aligned ' + ++done + ' / ' + pending.length);
+          done.align++;
+          release.get(index)?.();
+          update();
         }
       }
     } catch (e) {
-      if (signal.aborted) return;
       failure = String(e);
     }
-    for (const { index } of pending)
-      if (!batches[index].tokens)
-        batches[index] = {
-          ...batches[index],
-          error: batches[index].error || failure,
-        };
-    report(batches.slice(), 'Audio pass finished');
+    if (!stop.signal.aborted) {
+      for (const { index } of pending)
+        if (!batches[index].tokens)
+          batches[index] = {
+            ...batches[index],
+            error: batches[index].error || failure,
+          };
+      done.align = total.align;
+      update();
+    }
+    release.forEach((resolve) => resolve());
   }
-  for (let i = 0; i < batches.length; i++) {
-    if (signal.aborted) return;
-    const b = batches[i];
-    if (
-      only !== undefined
-        ? i !== only
-        : b.rows?.every((r) => !r.review && !isUnanalysed(r)) ||
-          b.rows?.some((r) => r.manual)
-    )
-      continue;
-    report(
-      batches.slice(),
-      'Analysing batch ' + (i + 1) + ' / ' + batches.length,
-    );
+
+  const request = async (
+    input: ReturnType<typeof requestFor>,
+  ): Promise<Analysis[]> => {
+    const send = async () => {
+      const response = await post('analyseTranscriptBatch', input, stop.signal);
+      const { utterances } = await response.json();
+      if (!Array.isArray(utterances)) throw Error('Missing utterances');
+      return utterances;
+    };
     try {
-      const request = requestFor(
+      return await send();
+    } catch (error) {
+      // The model was briefly unavailable: one more try before giving up.
+      if (error instanceof BatchFailure && error.status === 502)
+        return await send();
+      throw error;
+    }
+  };
+
+  async function analyse(i: number) {
+    await aligned.get(i);
+    if (stop.signal.aborted) return;
+    const b = batches[i];
+    try {
+      const input = requestFor(
         b,
         batches[i - 1]?.cues.at(-1)?.text,
         batches[i + 1]?.cues[0].text,
         language,
       );
-      const analyse = async (input: typeof request): Promise<Analysis[]> => {
-        const response = await post('analyseTranscriptBatch', input, signal);
-        const { utterances } = await response.json();
-        if (!Array.isArray(utterances)) throw Error('Missing utterances');
-        return utterances;
-      };
       let result: Analysis[];
       try {
-        result = await analyse(request);
+        result = await request(input);
       } catch (error) {
         if (
           !(error instanceof BatchFailure) ||
           error.status !== 422 ||
-          request.cues.length < 2
+          input.cues.length < 2
         )
           throw error;
-        const mid = Math.floor(request.cues.length / 2);
-        const at = request.cues[mid].start;
-        const left = await analyse({
-          ...request,
-          cues: request.cues.slice(0, mid),
-          after: request.cues[mid].text,
-          pauses: request.pauses.filter((p) => p.at < at),
+        const mid = Math.floor(input.cues.length / 2);
+        const at = input.cues[mid].start;
+        const left = await request({
+          ...input,
+          cues: input.cues.slice(0, mid),
+          after: input.cues[mid].text,
+          pauses: input.pauses.filter((p) => p.at < at),
         });
-        const right = await analyse({
-          ...request,
-          cues: request.cues.slice(mid),
-          before: request.cues[mid - 1].text,
-          pauses: request.pauses.filter((p) => p.at >= at),
+        const right = await request({
+          ...input,
+          cues: input.cues.slice(mid),
+          before: input.cues[mid - 1].text,
+          pauses: input.pauses.filter((p) => p.at >= at),
         });
         result = [...left, ...right];
       }
       batches[i] = { ...b, rows: assemble(b, result) };
     } catch (error) {
-      if (signal.aborted) return;
+      if (stop.signal.aborted) return;
       const reason = String(error);
       batches[i] = {
         ...b,
@@ -156,13 +208,39 @@ export async function processBatches(
           b.rows?.map((r) => ({ ...r, review: reason })) ??
           assemble(b, undefined, reason),
       };
-      report(batches.slice(), reason);
       if (
         (error instanceof BatchFailure && error.status !== 422) ||
         error instanceof TypeError
-      )
+      ) {
+        report(batches.slice(), reason);
         throw error;
+      }
     }
-    report(batches.slice(), 'Processed ' + (i + 1) + ' / ' + batches.length);
+    done.analyse++;
+    update();
   }
+
+  let next = 0;
+  let fatal: unknown;
+  async function worker() {
+    while (next < queue.length && !stop.signal.aborted) {
+      try {
+        await analyse(queue[next++]);
+      } catch (error) {
+        // The same failure awaits every other batch, so stop here.
+        fatal ??= error;
+        stopAll();
+      }
+    }
+  }
+  update();
+  try {
+    await Promise.all([
+      align(),
+      ...Array.from({ length: parallelAnalyses }, worker),
+    ]);
+  } finally {
+    signal.removeEventListener('abort', stopAll);
+  }
+  if (fatal && !signal.aborted) throw fatal;
 }

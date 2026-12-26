@@ -1,10 +1,27 @@
 import { useEffect } from 'react';
 import { FetchDataContextTypes } from './FetchDataProvider';
 import { isE2EMode } from '@/utils/is-e2e-mode';
+import { clearReaderCache, writeReaderCache } from './reader-cache';
 
 const isMockEnv = process.env.NEXT_PUBLIC_IS_MOCK;
 
-interface UseDataSaveToLocalStorageTypes {
+// The copy only makes loading faster, so failing to keep it must not break the
+// page. An outdated copy would hide new content: without one, the next visit
+// loads everything from the database.
+const save = async (
+  language: string,
+  name: 'wordsState' | 'sentencesState' | 'contentState',
+  value: unknown[] | undefined,
+) => {
+  try {
+    await writeReaderCache(`${language}-${name}`, value ?? []);
+  } catch (error) {
+    console.warn(`Could not keep a browser copy of ${language}`, error);
+    await clearReaderCache(language).catch(() => {});
+  }
+};
+
+interface UseSaveReaderCacheTypes {
   languageSelectedState: FetchDataContextTypes['languageSelectedState'];
   wordsState: FetchDataContextTypes['wordsState'];
   sentencesState: FetchDataContextTypes['sentencesState'];
@@ -12,13 +29,13 @@ interface UseDataSaveToLocalStorageTypes {
   hasFetchedDataState: FetchDataContextTypes['hasFetchedDataState'];
 }
 
-const useDataSaveToLocalStorage = ({
+const useSaveReaderCache = ({
   languageSelectedState,
   wordsState,
   sentencesState,
   contentState,
   hasFetchedDataState,
-}: UseDataSaveToLocalStorageTypes) => {
+}: UseSaveReaderCacheTypes) => {
   useEffect(() => {
     if (!hasFetchedDataState || isE2EMode()) {
       return;
@@ -26,10 +43,7 @@ const useDataSaveToLocalStorage = ({
 
     if (!isMockEnv) {
       console.log('## Triggering save (words)', languageSelectedState);
-      localStorage.setItem(
-        `${languageSelectedState}-wordsState`,
-        JSON.stringify(wordsState),
-      );
+      void save(languageSelectedState, 'wordsState', wordsState);
     }
   }, [wordsState, hasFetchedDataState]);
 
@@ -40,10 +54,7 @@ const useDataSaveToLocalStorage = ({
 
     if (!isMockEnv) {
       console.log('## Triggering save (sentences)', languageSelectedState);
-      localStorage.setItem(
-        `${languageSelectedState}-sentencesState`,
-        JSON.stringify(sentencesState),
-      );
+      void save(languageSelectedState, 'sentencesState', sentencesState);
     }
   }, [sentencesState, hasFetchedDataState]);
 
@@ -54,12 +65,9 @@ const useDataSaveToLocalStorage = ({
 
     if (!isMockEnv) {
       console.log('## Triggering save (content)', languageSelectedState);
-      localStorage.setItem(
-        `${languageSelectedState}-contentState`,
-        JSON.stringify(contentState),
-      );
+      void save(languageSelectedState, 'contentState', contentState);
     }
   }, [contentState, hasFetchedDataState]);
 };
 
-export default useDataSaveToLocalStorage;
+export default useSaveReaderCache;
